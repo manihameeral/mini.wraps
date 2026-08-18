@@ -1,0 +1,86 @@
+import { useMemo } from "react";
+import { useSearchParams } from "react-router-dom";
+import {
+  Archive,
+  Bell,
+  Gift,
+  Grid3x3,
+  SlidersHorizontal,
+  Star,
+  Flower2,
+} from "lucide-react";
+import { CATEGORIES, PRODUCTS, type Category } from "../data/products";
+import { ProductCard } from "../components/ProductCard";
+import { cn } from "../lib/cn";
+import type { LucideIcon } from "lucide-react";
+
+const ICONS: Record<string, LucideIcon> = {
+  All: Grid3x3,
+  "Gift Boxes": Gift,
+  Baskets: Archive,
+  Bouquets: Flower2,
+  "Custom Hampers": SlidersHorizontal,
+  Eid: Star,
+  Birthday: Bell,
+};
+
+export default function ShopPage() {
+  const [params, setParams] = useSearchParams();
+  const active = (params.get("category") as Category | "All") ?? "All";
+
+  const grouped = useMemo(() => {
+    const cats = active === "All" ? CATEGORIES : CATEGORIES.filter((c) => c === active);
+    return cats
+      .map((category) => ({
+        category,
+        products: PRODUCTS.filter((p) => p.category === category),
+      }))
+      .filter((group) => group.products.length > 0);
+  }, [active]);
+
+  const setCategory = (cat: Category | "All") => {
+    if (cat === "All") setParams({});
+    else setParams({ category: cat });
+  };
+
+  return (
+    <div>
+      <h1 className="mb-3.5 text-[26px] font-bold text-ink">Our Collection</h1>
+      <div className="mb-5 flex gap-2 overflow-x-auto pb-1">
+        {(["All", ...CATEGORIES] as const).map((cat) => {
+          const Icon = ICONS[cat] ?? Gift;
+          const isActive = active === cat;
+          return (
+            <button
+              key={cat}
+              type="button"
+              onClick={() => setCategory(cat)}
+              className={cn(
+                "flex shrink-0 items-center gap-1.5 rounded-full border px-3.5 py-2 text-[13px] font-medium",
+                isActive
+                  ? "border-primary bg-primary text-white"
+                  : "border-border bg-surface text-ink",
+              )}
+            >
+              <Icon size={13} className={isActive ? "text-white" : "text-primary"} />
+              {cat}
+            </button>
+          );
+        })}
+      </div>
+
+      <div className="space-y-8">
+        {grouped.map(({ category, products }) => (
+          <section key={category}>
+            <h2 className="mb-3.5 text-lg font-bold text-ink">{category}</h2>
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
+              {products.map((product) => (
+                <ProductCard key={product.id} product={product} />
+              ))}
+            </div>
+          </section>
+        ))}
+      </div>
+    </div>
+  );
+}
