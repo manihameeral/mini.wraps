@@ -1,4 +1,4 @@
-import type { QuizAnswers } from "../src/types/ai";
+import type { QuizAnswers } from "../src/types/ai.js";
 
 const MODELS = ["gemini-2.5-flash", "gemini-2.0-flash", "gemini-1.5-flash"];
 

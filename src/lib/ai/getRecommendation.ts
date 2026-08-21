@@ -461,8 +461,11 @@ export function buildRecommendationFromIds(
 
   const fallback = getRecommendation(answers);
   const extras = [fallback, ...fallback.alternatives]
-    .map((gift) => PRODUCTS.find((p) => p.id === gift.productId))
-    .filter((product): product is Product => Boolean(product) && !seen.has(product.id));
+  .map((gift) => PRODUCTS.find((p) => p.id === gift.productId))
+  .filter((product): product is Product => {
+    if (!product) return false;
+    return !seen.has(product.id);
+  });
   while (picked.length < 3 && extras.length > 0) {
     const next = extras.shift()!;
     seen.add(next.id);
