@@ -23,6 +23,7 @@ import AIPage from "./pages/AI";
 import AIGuidePage from "./pages/AIGuide";
 import PrivacyPage from "./pages/Privacy";
 import WishlistPage from "./pages/Wishlist";
+import OrdersPage from "./pages/Orders";
 
 export default function App() {
   return (
@@ -52,6 +53,7 @@ export default function App() {
                       <Route path="/ai-guide" element={<AIGuidePage />} />
                       <Route path="/privacy" element={<PrivacyPage />} />
                       <Route path="/wishlist" element={<WishlistPage />} />
+                      <Route path="/orders" element={<OrdersPage />} />
                     </Route>
                   </Route>
                   <Route path="*" element={<Navigate to="/" replace />} />

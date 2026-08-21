@@ -19,8 +19,9 @@ export default function CheckoutPage() {
   const { toast } = useToast();
   const [name, setName] = useState(user?.name ?? "");
   const [phone, setPhone] = useState("");
+  const [city, setCity] = useState("");
   const [address, setAddress] = useState("");
-  const [payment, setPayment] = useState<PaymentMethod>("jazzcash");
+  const [payment, setPayment] = useState<PaymentMethod | null>(null);
   const [placing, setPlacing] = useState(false);
 
   const unlocked = Boolean(user?.email && hasReward(user.email));
@@ -29,8 +30,12 @@ export default function CheckoutPage() {
   const advance = Math.round(total * 0.5);
 
   const handlePlaceOrder = async () => {
-    if (!name || !phone || !address) {
+    if (!name || !phone || !city || !address) {
       toast("Please fill in all delivery details.", "error");
+      return;
+    }
+    if (!payment) {
+      toast("Please choose a payment method.", "error");
       return;
     }
     if (items.length === 0) {
@@ -57,6 +62,7 @@ export default function CheckoutPage() {
       paymentMethod: payment,
       deliveryName: name,
       deliveryPhone: phone,
+      deliveryCity: city.trim(),
       deliveryAddress: address,
       placedAt: new Date().toISOString(),
       status: "confirmed" as const,
@@ -70,7 +76,7 @@ export default function CheckoutPage() {
         ? `Order ${order.id} confirmed. Pay ${formatRs(advance)} in advance and the balance on delivery.`
         : `Your order ${order.id} has been confirmed.`,
     );
-    navigate("/profile");
+    navigate("/orders");
   };
 
   const options: Array<{
@@ -106,6 +112,13 @@ export default function CheckoutPage() {
           value={phone}
           onChange={(e) => setPhone(e.target.value)}
           placeholder="+92 3XX XXXXXXX"
+        />
+        <label className="mb-2 block text-[13px] font-medium">City</label>
+        <input
+          className="mb-3.5 w-full rounded-xl border-[1.5px] border-border bg-surface px-4 py-3 text-[15px] outline-none focus:border-primary"
+          value={city}
+          onChange={(e) => setCity(e.target.value)}
+          placeholder="Type your city, e.g. Karachi"
         />
         <label className="mb-2 block text-[13px] font-medium">Delivery Address</label>
         <textarea

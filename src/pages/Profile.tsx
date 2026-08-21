@@ -9,15 +9,15 @@ import {
   LogOut,
   Mail,
   Moon,
+  Package,
   Sun,
   Zap,
 } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import { useTheme } from "../context/ThemeContext";
-import { getOrders, type Order } from "../lib/orders";
+import { getOrders } from "../lib/orders";
 import { formatRs } from "../lib/cn";
 import { REWARD_THRESHOLD } from "../lib/rewards";
-import { PrintPhotos } from "../components/PrintPhotos";
 import type { LucideIcon } from "lucide-react";
 
 export default function ProfilePage() {
@@ -25,10 +25,14 @@ export default function ProfilePage() {
   const { theme, toggleTheme } = useTheme();
   const navigate = useNavigate();
   const fileRef = useRef<HTMLInputElement>(null);
-  const [orders, setOrders] = useState<Order[]>([]);
+  const [orderCount, setOrderCount] = useState(0);
+  const [spent, setSpent] = useState(0);
 
   useEffect(() => {
-    if (user?.email) setOrders(getOrders(user.email));
+    if (!user?.email) return;
+    const list = getOrders(user.email);
+    setOrderCount(list.length);
+    setSpent(list.reduce((sum, order) => sum + order.total, 0));
   }, [user?.email]);
 
   const handlePickAvatar = async (file?: File) => {
@@ -40,7 +44,6 @@ export default function ProfilePage() {
     reader.readAsDataURL(file);
   };
 
-  const spent = orders.reduce((s, o) => s + o.total, 0);
   const rewardReady = spent >= REWARD_THRESHOLD;
 
   const handleLogout = async () => {
@@ -110,7 +113,7 @@ export default function ProfilePage() {
 
       <div className="mb-6 flex rounded-2xl border border-border bg-surface p-4">
         <div className="flex-1 text-center">
-          <p className="text-lg font-bold text-primary">{orders.length}</p>
+          <p className="text-lg font-bold text-primary">{orderCount}</p>
           <p className="text-xs text-muted">Orders</p>
         </div>
         <div className="w-px bg-border" />
@@ -131,48 +134,6 @@ export default function ProfilePage() {
         </div>
       </div>
 
-      {orders.length > 0 && (
-        <div className="mb-5">
-          <h2 className="mb-3 text-base font-bold text-ink">Recent Orders</h2>
-          {orders.slice(0, 3).map((order) => {
-            const printPhotos = order.items.flatMap((item) => item.customDetails?.photos ?? []);
-            return (
-              <div
-                key={order.id}
-                className="mb-2 rounded-xl border border-border bg-surface p-3"
-              >
-                <div className="flex items-center">
-                  <div className="flex-1">
-                    <p className="text-[13px] font-semibold">{order.id}</p>
-                    <p className="text-xs text-muted">
-                      {new Date(order.placedAt).toLocaleDateString("en-PK", {
-                        day: "numeric",
-                        month: "short",
-                        year: "numeric",
-                      })}
-                    </p>
-                  </div>
-                  <div className="text-right">
-                    <p className="mb-1 text-[15px] font-bold text-primary">{formatRs(order.total)}</p>
-                    <span className="rounded-md bg-primary/15 px-2 py-0.5 text-[11px] font-medium text-primary">
-                      {order.status.charAt(0).toUpperCase() + order.status.slice(1)}
-                    </span>
-                  </div>
-                </div>
-                {printPhotos.length > 0 && (
-                  <div className="mt-3 border-t border-border pt-3">
-                    <p className="mb-1.5 text-[11px] font-medium text-ink">
-                      Photos to print, in this order
-                    </p>
-                    <PrintPhotos photos={printPhotos} size="sm" />
-                  </div>
-                )}
-              </div>
-            );
-          })}
-        </div>
-      )}
-
       <div className="overflow-hidden rounded-2xl border border-border bg-surface">
         <button
           type="button"
@@ -189,6 +150,7 @@ export default function ProfilePage() {
             {theme === "dark" ? "On" : "Off"}
           </span>
         </button>
+        <MenuItem icon={Package} label="Orders" onPress={() => navigate("/orders")} />
         <MenuItem icon={Heart} label="Wishlist" onPress={() => navigate("/wishlist")} />
         <MenuItem icon={HelpCircle} label="Q & A" onPress={() => navigate("/faq")} />
         <MenuItem icon={Lock} label="Change Password" onPress={() => navigate("/change-password")} />

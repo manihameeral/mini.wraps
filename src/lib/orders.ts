@@ -28,6 +28,7 @@ export interface Order {
   deliveryName: string;
   deliveryPhone: string;
   deliveryAddress: string;
+  deliveryCity?: string;
   placedAt: string;
   status: "confirmed" | "processing" | "delivered";
 }
