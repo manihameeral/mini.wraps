@@ -1,17 +1,19 @@
 import { useState, type FormEvent } from "react";
-import { Link, Navigate } from "react-router-dom";
+import { Link, Navigate, useLocation } from "react-router-dom";
 import { Eye, EyeOff } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 
 export default function LoginPage() {
   const { user, login } = useAuth();
+  const location = useLocation();
+  const from = (location.state as { from?: string } | null)?.from || "/";
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [show, setShow] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
-  if (user) return <Navigate to="/" replace />;
+  if (user) return <Navigate to={from} replace />;
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -39,7 +41,9 @@ export default function LoginPage() {
         />
         <p className="mb-2 text-[13px] font-bold tracking-[0.2em] text-gold uppercase">mini.wraps</p>
         <h1 className="mb-2 text-3xl font-bold text-ink">Welcome back</h1>
-        <p className="mb-8 text-[15px] text-muted">Sign in to your account</p>
+        <p className="mb-8 text-[15px] text-muted">
+          {from === "/checkout" ? "Sign in to place your order" : "Sign in to your account"}
+        </p>
 
         <label className="mb-2 block text-[13px] font-medium text-ink">Email address</label>
         <input
@@ -80,7 +84,7 @@ export default function LoginPage() {
 
         <p className="text-center text-sm text-muted">
           Don't have an account?{" "}
-          <Link to="/signup" className="font-semibold text-primary">
+          <Link to="/signup" state={location.state} className="font-semibold text-primary">
             Sign Up
           </Link>
         </p>

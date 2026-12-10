@@ -140,7 +140,11 @@ export default function CartPage() {
         </div>
         <button
           type="button"
-          onClick={() => navigate("/checkout")}
+          onClick={() =>
+            user
+              ? navigate("/checkout")
+              : navigate("/login", { state: { from: "/checkout" } })
+          }
           className="w-full rounded-xl bg-primary py-4 text-[15px] font-bold text-white"
         >
           Proceed to Checkout

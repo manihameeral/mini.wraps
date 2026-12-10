@@ -1,3 +1,4 @@
+import { DealsSection } from "../components/DealsSection";
 import { useMemo } from "react";
 import { useSearchParams } from "react-router-dom";
 import {
@@ -8,11 +9,14 @@ import {
   SlidersHorizontal,
   Star,
   Flower2,
+  Tag,
 } from "lucide-react";
 import { CATEGORIES, PRODUCTS, type Category } from "../data/products";
 import { ProductCard } from "../components/ProductCard";
 import { cn } from "../lib/cn";
 import type { LucideIcon } from "lucide-react";
+
+type Tab = Category | "All" | "Deals";
 
 const ICONS: Record<string, LucideIcon> = {
   All: Grid3x3,
@@ -22,23 +26,25 @@ const ICONS: Record<string, LucideIcon> = {
   "Custom Hampers": SlidersHorizontal,
   Eid: Star,
   Birthday: Bell,
+  Deals: Tag,
 };
 
 export default function ShopPage() {
   const [params, setParams] = useSearchParams();
-  const active = (params.get("category") as Category | "All") ?? "All";
+  const active = (params.get("category") as Tab | null) ?? "All";
 
   const grouped = useMemo(() => {
+    if (active === "Deals") return [];
     const cats = active === "All" ? CATEGORIES : CATEGORIES.filter((c) => c === active);
     return cats
       .map((category) => ({
         category,
-        products: PRODUCTS.filter((p) => p.category === category),
+        products: PRODUCTS.filter((p) => p.category === category || p.alsoIn?.includes(category)),
       }))
       .filter((group) => group.products.length > 0);
   }, [active]);
 
-  const setCategory = (cat: Category | "All") => {
+  const setCategory = (cat: Tab) => {
     if (cat === "All") setParams({});
     else setParams({ category: cat });
   };
@@ -47,7 +53,7 @@ export default function ShopPage() {
     <div>
       <h1 className="mb-3.5 text-[26px] font-bold text-ink">Our Collection</h1>
       <div className="mb-5 flex gap-2 overflow-x-auto pb-1">
-        {(["All", ...CATEGORIES] as const).map((cat) => {
+        {(["All", ...CATEGORIES, "Deals"] as const).map((cat) => {
           const Icon = ICONS[cat] ?? Gift;
           const isActive = active === cat;
           return (
@@ -62,25 +68,32 @@ export default function ShopPage() {
                   : "border-border bg-surface text-ink",
               )}
             >
-              <Icon size={13} className={isActive ? "text-white" : "text-primary"} />
+              <Icon
+                size={13}
+                className={isActive ? "text-white" : "text-primary"}
+              />
               {cat}
             </button>
           );
         })}
       </div>
 
-      <div className="space-y-8">
-        {grouped.map(({ category, products }) => (
-          <section key={category}>
-            <h2 className="mb-3.5 text-lg font-bold text-ink">{category}</h2>
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
-              {products.map((product) => (
-                <ProductCard key={product.id} product={product} />
-              ))}
-            </div>
-          </section>
-        ))}
-      </div>
+      {active === "Deals" ? (
+        <DealsSection />
+      ) : (
+        <div className="space-y-8">
+          {grouped.map(({ category, products }) => (
+            <section key={category}>
+              <h2 className="mb-3.5 text-lg font-bold text-ink">{category}</h2>
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
+                {products.map((product) => (
+                  <ProductCard key={product.id} product={product} fromCategory={category} />
+                ))}
+              </div>
+            </section>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

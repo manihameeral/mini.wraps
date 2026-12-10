@@ -97,7 +97,7 @@ export function AIRecommendationCard({
           type="button"
           onClick={handleAddToCart}
           disabled={adding}
-          className="flex flex-1 items-center justify-center rounded-xl bg-primary py-3 text-sm font-semibold text-white disabled:opacity-70"
+          className="flex flex-1 items-center justify-center rounded-xl bg-brand py-3 text-sm font-semibold text-white disabled:opacity-70"
         >
           {adding ? <LoaderCircle size={14} className="animate-spin" /> : "Add to Cart"}
         </button>
@@ -116,7 +116,7 @@ export function AIRecommendationCard({
                 onClick={() => setPickIndex(index)}
                 className={`flex w-full items-center justify-between rounded-xl border px-3 py-2.5 text-left text-sm ${
                   pickIndex === index
-                    ? "border-primary bg-primary/5"
+                    ? "border-primary bg-brand/5"
                     : "border-border bg-surface"
                 }`}
               >

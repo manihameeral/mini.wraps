@@ -1,8 +1,13 @@
-import { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useEffect, useRef, useState } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
 import { ArrowLeft, ChevronDown, ChevronUp, HelpCircle } from "lucide-react";
+import { SHIPPING } from "../data/products";
+import { formatRs } from "../lib/cn";
 
-const FAQ_DATA = [
+type Item = { id?: string; q: string; a?: string; points?: string[] };
+type Section = { category: string; items: Item[] };
+
+const FAQ_DATA: Section[] = [
   {
     category: "Orders",
     items: [
@@ -16,7 +21,7 @@ const FAQ_DATA = [
       },
       {
         q: "How long does delivery take?",
-        a: "Standard delivery takes 1-3 business days within the city. Same-day delivery may be available on request. Contact us directly.",
+        a: "Standard delivery takes 4-5 business days within the city. Same-day delivery may be available on request. Contact us directly.",
       },
       {
         q: "Can I cancel or modify my order?",
@@ -88,26 +93,98 @@ const FAQ_DATA = [
       },
       {
         q: "What if my gift arrives damaged?",
-        a: "We are sorry to hear that! Please send us photos within 24 hours of delivery and we will arrange a replacement or refund.",
+        a: "We are sorry to hear that! You can return a damaged item within 7 days of delivery. Please send us photos and we will arrange a replacement or refund.",
+      },
+    ],
+  },
+  {
+    category: "Policies",
+    items: [
+      {
+        id: "terms",
+        q: "Terms of service",
+        points: [
+          "Every gift is handmade to order, so colours and designs may vary slightly from the pictures.",
+          "Customized gifts are made from the details you give us. Please check them before you place your order.",
+          "For Cash on Delivery orders, 50% is paid in advance via JazzCash or Sadapay, and the balance on delivery.",
+          "To cancel or change an order, contact us as soon as possible. Available hours are 10 AM to 10 PM.",
+          "Cakes need at least 3 days notice, and custom hamper deals at least 1 week.",
+        ],
+      },
+      {
+        id: "privacy",
+        q: "Privacy policy",
+        points: [
+          "We collect your name, email, phone number and delivery address to process your orders.",
+          "If you subscribe to offers, we use your email address to send them to you.",
+          "We do not store any card or account details on our servers.",
+          "We do not sell your details.",
+        ],
+      },
+      {
+        id: "shipping",
+        q: "Shipping policy",
+        points: [
+          `Shipping is a flat rate of ${formatRs(SHIPPING)} per order.`,
+          "Standard delivery takes 4-5 business days within the city. Same-day delivery may be available on request.",
+          "If your gift arrives damaged, you can return it within 7 days of delivery. Please send us photos and we will arrange a replacement or refund.",
+        ],
       },
     ],
   },
 ];
 
-function FAQItem({ q, a }: { q: string; a: string }) {
-  const [open, setOpen] = useState(false);
+function FAQItem({ id, q, a, points }: Item) {
+  const { hash } = useLocation();
+  // a link like /faq#privacy opens this question
+  const [open, setOpen] = useState(() => Boolean(id) && hash === `#${id}`);
+  const ref = useRef<HTMLDivElement>(null);
+
+  // ...and scrolls it into view
+  useEffect(() => {
+    if (!id || hash !== `#${id}`) return;
+    const t = window.setTimeout(() => {
+      setOpen(true);
+      ref.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+    }, 150);
+    return () => window.clearTimeout(t);
+  }, [hash, id]);
+
   return (
-    <button
-      type="button"
-      onClick={() => setOpen((v) => !v)}
-      className="mb-2 w-full rounded-xl border border-border bg-surface p-3.5 text-left"
+    <div
+      ref={ref}
+      id={id}
+      className="mb-2 scroll-mt-24 rounded-xl border border-border bg-surface"
     >
-      <span className="flex items-center gap-2.5">
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        aria-expanded={open}
+        className="flex w-full items-center gap-2.5 p-3.5 text-left"
+      >
         <span className="flex-1 text-sm font-semibold leading-5 text-ink">{q}</span>
-        {open ? <ChevronUp size={16} className="text-gold" /> : <ChevronDown size={16} className="text-gold" />}
-      </span>
-      {open && <p className="mt-2.5 pt-2.5 text-[13px] leading-[21px] text-ink">{a}</p>}
-    </button>
+        {open ? (
+          <ChevronUp size={16} className="text-gold" />
+        ) : (
+          <ChevronDown size={16} className="text-gold" />
+        )}
+      </button>
+      {open && (
+        <div className="px-3.5 pb-3.5">
+          {a && <p className="text-[13px] leading-[21px] text-ink">{a}</p>}
+          {points && (
+            <ul className="space-y-2">
+              {points.map((pt) => (
+                <li key={pt} className="flex items-start gap-2.5 text-[13px] leading-5 text-ink">
+                  <span className="mt-[7px] h-1.5 w-1.5 shrink-0 rounded-full bg-gold" />
+                  {pt}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -138,7 +215,7 @@ export default function FAQPage() {
             </h2>
           </div>
           {section.items.map((item) => (
-            <FAQItem key={item.q} q={item.q} a={item.a} />
+            <FAQItem key={item.q} {...item} />
           ))}
         </div>
       ))}

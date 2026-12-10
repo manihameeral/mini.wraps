@@ -1,136 +1,291 @@
+import { HowItWorks } from "../components/HowItWorks";
+import { getDeal } from "../data/deals";
+import { Reviews } from "../components/Reviews";
+import { useEffect, useRef, useState } from "react";
+import { Headphones, RotateCcw, Truck } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
-import { Archive, Bell, Gift, SlidersHorizontal, Star, Zap, Flower2 } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import { BESTSELLERS, CATEGORIES } from "../data/products";
 import { ProductCard } from "../components/ProductCard";
 import { getOrders } from "../lib/orders";
-import type { LucideIcon } from "lucide-react";
 
-const CATEGORY_ICONS: Record<string, LucideIcon> = {
-  "Gift Boxes": Gift,
-  Baskets: Archive,
-  Bouquets: Flower2,
-  "Custom Hampers": SlidersHorizontal,
-  Eid: Star,
-  Birthday: Bell,
+const TABS = ["Top Seller", "Trending", "New Products"] as const;
+type Tab = (typeof TABS)[number];
+
+const TAB_PRODUCTS: Record<Tab, typeof BESTSELLERS> = {
+  "Top Seller": BESTSELLERS.slice(0, 4),
+  "Trending": BESTSELLERS.slice(4, 8),
+  "New Products": BESTSELLERS.slice(8, 12),
 };
+const CATEGORY_STYLES: Record<string, { bg: string; shadow: string; image: string }> = {
+  "Gift Boxes":    { bg: "#CFE8EC", shadow: "#F2677A", image: "public/categories/eid.png" },
+  "Baskets":       { bg: "#F6C6D0", shadow: "#F2677A", image: "public/categories/tanrica-pink-roses-9866257_1280-removebg-preview.png" },
+  "Bouquets":      { bg: "#D9E8CF", shadow: "#F2677A", image: "public/categories/bouquets.png" },
+  "Custom Hampers":{ bg: "#F7E0BF", shadow: "#E15A3A", image: "public/categories/hampers.png" },
+  "Eid":           { bg: "#E4D4F4", shadow: "#F2677A", image: "public/categories/gift box.png" },
+  "Birthday":      { bg: "#FBA5A5", shadow: "#F2677A", image: "public/categories/birthday.png" },
+};
+const DEFAULT_STYLE = { bg: "#F1E8FA", shadow: "#F2677A", image: "" };
+const FEATURES = [
+  {
+    icon: Truck,
+    title: "Free Shipping",
+    text: "Enjoy free shipping on all orders above Rs. 10,000.",
+    color: "text-accent",
+  },
+  {
+    icon: Headphones,
+    title: "24/7 Support",
+    text: "Have a question? Message us anytime and we will help you out.",
+    color: "text-accent",
+  },
+  {
+  icon: RotateCcw,
+  title: "7 Days Return Policy",
+  text: "Received a damaged item? Return it within 7 days.",
+},
+];
 
 export default function HomePage() {
+  const BIRTHDAY_DEAL = getDeal("birthday-box");
   const { user } = useAuth();
   const navigate = useNavigate();
-  const firstName = user?.name?.split(" ")[0] ?? "there";
+  const firstName = user?.name?.split(" ")[0];
   const hasOrdered = Boolean(user?.email && getOrders(user.email).length > 0);
   const greeting = hasOrdered ? "Welcome back," : "Welcome,";
+ const scrollerRef = useRef<HTMLDivElement>(null);
+const [active, setActive] = useState(0);
+
+function goTo(index: number) {
+  const el = scrollerRef.current;
+  if (!el) return;
+  el.scrollTo({ left: el.clientWidth * index, behavior: "smooth" });
+}
+
+function handleScroll() {
+  const el = scrollerRef.current;
+  if (!el) return;
+  setActive(Math.round(el.scrollLeft / el.clientWidth));
+}
+
+  useEffect(() => {
+    if (!window.location.hash) return;
+    document.querySelector(window.location.hash)?.scrollIntoView({ behavior: "smooth" });
+  }, []);
 
   return (
-    <div>
-      <div className="mb-6 flex items-center justify-between">
+    <div className="pb-0">
+      <section className="grid items-center gap-8 py-6 lg:grid-cols-[1.05fr_0.95fr] lg:py-10">
         <div>
-          <p className="text-[13px] text-muted">{greeting}</p>
-          <h1 className="text-[22px] font-bold text-ink">{firstName}</h1>
-        </div>
-        <img src="/images/logo.png" alt="mini.wraps" className="h-11 w-11 rounded-xl object-cover" />
-      </div>
-
-      <button
-        type="button"
-        onClick={() => navigate("/ai")}
-        className="mb-6 flex w-full items-center gap-3.5 rounded-[20px] bg-primary p-5 text-left shadow-[0_6px_16px_rgba(123,53,168,0.25)]"
-      >
-        <span className="flex h-[46px] w-[46px] items-center justify-center rounded-[14px] bg-gold/30">
-          <Zap size={22} className="text-gold" />
-        </span>
-        <span className="flex-1">
-          <span className="mb-1 flex items-center gap-1.5">
-            <span className="text-xs font-bold tracking-[0.12em] text-gold uppercase">WrapWise AI</span>
-            <span className="rounded bg-gold px-1.5 py-0.5 text-[9px] font-bold tracking-wide text-ink">
-              NEW
+          <p className="mb-4 text-sm text-muted">
+            {greeting}
+            {firstName ? <span className="font-medium text-ink"> {firstName}</span> : null}
+          </p>
+          <h1 className="font-display max-w-xl text-[2.4rem] leading-[1.05] font-extrabold tracking-tight text-ink sm:text-5xl lg:text-[3.35rem]">
+            Surprise them with gifts that make{" "}
+            <span className="relative inline-block">
+              memories
+              <span className="absolute right-0 -bottom-1 left-0 h-[3px] rounded-full bg-accent" />
             </span>
-          </span>
-          <span className="block text-[17px] font-bold text-white">Let AI choose the perfect gift</span>
-          <span className="text-xs text-white/75">
-            Answer 5 questions and get a personalized recommendation
-          </span>
-        </span>
-        <span className="text-gold">→</span>
-      </button>
-
-      <div className="mb-5 flex items-center gap-2.5">
-        <span className="h-px flex-1 bg-border" />
-        <span className="text-[10px] font-semibold tracking-[0.14em] text-gold uppercase">
-          unbox moments that matter
-        </span>
-        <span className="h-px flex-1 bg-border" />
-      </div>
-
-      <h2 className="mb-3.5 text-lg font-bold text-ink">Shop by Category</h2>
-      <div className="mb-7 flex gap-2 overflow-x-auto pb-1">
-        {CATEGORIES.map((cat) => {
-          const Icon = CATEGORY_ICONS[cat] ?? Gift;
-          return (
-            <Link
-              key={cat}
-              to={`/shop?category=${encodeURIComponent(cat)}`}
-              className="flex shrink-0 items-center gap-1.5 rounded-full border border-border bg-surface px-3.5 py-2 text-[13px] font-medium text-ink"
+            , not just moments.
+          </h1>
+          <p className="mt-5 max-w-md text-[15px] leading-6 text-muted">
+            Explore handmade gift boxes, bouquets, and custom hampers. Every wrap is chosen to make
+            them smile.
+          </p>
+          <div className="mt-7 flex flex-wrap items-center gap-4">
+            <button
+              type="button"
+              onClick={() => navigate("/shop")}
+              className="rounded-full bg-accent px-6 py-3 text-sm font-semibold text-white shadow-[0_8px_20px_rgba(225,90,58,0.28)] transition hover:brightness-110"
             >
-              <Icon size={13} className="text-primary" />
-              {cat}
-            </Link>
-          );
-        })}
-      </div>
-
-      <div className="mb-3.5 flex items-center justify-between">
-        <h2 className="text-lg font-bold text-ink">Bestsellers</h2>
-        <Link to="/shop" className="text-[13px] font-semibold text-primary">
-          See all
-        </Link>
-      </div>
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
-        {BESTSELLERS.map((product) => (
-          <ProductCard key={product.id} product={product} />
-        ))}
-      </div>
-
-      <div className="mt-8 rounded-[20px] border border-primary/20 bg-primary/5 p-5">
-        <div className="mb-4 flex items-center gap-3">
-          <img src="/images/logo.png" alt="" className="h-11 w-11 rounded-full object-cover" />
-          <div className="flex-1">
-            <p className="font-bold text-ink">Maniha Meeral</p>
-            <p className="text-xs font-medium text-gold">Founder, mini.wraps</p>
+              Shop Now
+            </button>
+            <button
+              type="button"
+              onClick={() => navigate("/ai")}
+              className="text-sm font-semibold text-ink underline-offset-4 hover:underline"
+            >
+              Let WrapWise pick one
+            </button>
           </div>
-          <span className="text-5xl leading-none text-primary/25">"</span>
         </div>
-        <p className="mb-3.5 text-sm leading-6 text-ink">
-          Every gift we wrap carries a little piece of my heart. I started mini.wraps because I believe
-          the way you present a gift says just as much as the gift itself. It's the first smile, the gasp
-          of delight, the feeling of being truly seen.
-          <br />
-          <br />
-          Thank you for trusting us with your most precious moments. We pour love into every ribbon, every
-          fold, every bow, just for you.
-        </p>
-        <p className="text-right text-sm font-semibold text-primary">Maniha 🤍</p>
-      </div>
 
-      <footer className="mt-10 rounded-[24px] border border-border bg-surface px-6 py-7 text-center">
-        <a
-          href="https://www.instagram.com/mini.wraps/"
-          target="_blank"
-          rel="noreferrer"
-          className="mb-4 inline-flex items-center gap-2 text-sm font-medium text-primary hover:underline"
+        <div className="overflow-hidden rounded-[28px] bg-secondary">
+          <img
+            src="public/Banner.png"
+            alt="A mini.wraps birthday gift box"
+            className="h-[280px] w-full object-cover sm:h-[400px] lg:h-[400px]"
+          />
+        </div>
+      </section>
+
+      <section className="mb-12 text-center">
+  <p className="mb-8 text-sm text-muted">
+    Check our popular gift categories and choose the one for yours
+  </p>
+
+  <div className="flex justify-start gap-6 overflow-x-auto px-2 pb-4 sm:justify-center sm:gap-10">
+    {CATEGORIES.map((cat) => {
+      const style = CATEGORY_STYLES[cat] ?? DEFAULT_STYLE;
+      return (
+        <Link
+          key={cat}
+          to={`/shop?category=${encodeURIComponent(cat)}`}
+          className="group flex shrink-0 flex-col items-center gap-6"
         >
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-            <rect x="3" y="3" width="18" height="18" rx="5" stroke="currentColor" strokeWidth="2" />
-            <circle cx="12" cy="12" r="4" stroke="currentColor" strokeWidth="2" />
-            <circle cx="17.5" cy="6.5" r="1" fill="currentColor" />
-          </svg>
-          mini.wraps
-        </a>
-        <p className="text-[11px] leading-5 text-muted">
-          © 2026 mini.wraps. All rights reserved.
-        </p>
-      </footer>
+          <div
+            className="flex h-22 w-28 items-center justify-center overflow-hidden rounded-full transition group-hover:-translate-y-1 sm:h-44 sm:w-36"
+            style={{
+              backgroundColor: style.bg,
+              boxShadow: `0 10px 0 0 ${style.shadow}`,
+            }}
+          >
+            {style.image ? (
+              <img src={style.image} alt="" className="h-full w-full object-contain p-4" />
+            ) : (
+              <span className="text-3xl">🎁</span>
+            )}
+          </div>
+          <span className="text-[11px] font-semibold tracking-[0.3em] text-ink uppercase">
+            {cat}
+          </span>
+        </Link>
+      );
+    })}
+  </div>
+</section>
+
+      <section id="bestsellers">
+        <div className="mb-8 text-center">
+  <p className="text-[11px] font-semibold tracking-[0.35em] text-accent uppercase">
+    Our favourites
+  </p>
+  <h2 className="mt-2 font-display text-3xl font-bold text-ink sm:text-4xl">
+    Find the gift that says it all
+  </h2>
+  <p className="mt-2 text-sm text-muted">Handmade gifts for every moment that matters.</p>
+</div>
+  <div className="mb-6 flex flex-wrap items-center justify-center gap-3">
+    {TABS.map((t, i) => (
+      <button
+        key={t}
+        type="button"
+        onClick={() => goTo(i)}
+        className={
+  active === i
+    ? "rounded-full bg-primary px-7 py-2.5 text-[13px] font-semibold tracking-wider text-white uppercase shadow-md transition duration-300"
+    : "rounded-full bg-surface px-7 py-2.5 text-[13px] font-semibold tracking-wider text-ink uppercase shadow-sm transition duration-300 hover:text-primary"
+}
+      >
+        {t}
+      </button>
+    ))}
+  </div>
+
+  <div
+    ref={scrollerRef}
+    onScroll={handleScroll}
+    className="flex snap-x snap-mandatory overflow-x-auto scroll-smooth [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+  >
+    {TABS.map((t) => (
+      <div key={t} className="w-full shrink-0 snap-center">
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          {(TAB_PRODUCTS[t] ?? [])
+  .filter(
+    (product): product is NonNullable<typeof product> =>
+      product != null
+  )
+  .map((product) => (
+    <ProductCard
+      key={product.id}
+      product={product}
+      editorial
+    />
+  ))}
+        </div>
+      </div>
+    ))}
+  </div>
+
+  <div className="mt-6 flex items-center justify-center gap-2">
+    {TABS.map((t, i) => (
+      <span
+        key={t}
+        className={`h-2 rounded-full transition-all ${active === i ? "w-6 bg-primary" : "w-2 bg-primary/30"}`}
+      />
+    ))}
+  </div>
+
+  <div className="mt-4 text-center">
+    <Link to="/shop" className="text-sm font-semibold text-ink hover:text-accent">
+      See all
+    </Link>
+  </div>
+</section>
+{BIRTHDAY_DEAL && (
+  <section className="mt-14 grid items-center gap-8 lg:grid-cols-2 lg:gap-12">
+    <Link
+      to="/shop?category=Deals"
+      aria-label="See our birthday deal"
+      className="group block overflow-hidden rounded-3xl shadow-md transition duration-300 hover:-translate-y-1 hover:shadow-xl"
+    >
+      <img
+        src={BIRTHDAY_DEAL.images[0]}
+        alt="Birthday deal: a cake, a chocolate bouquet and a birthday gift box"
+        className="h-auto w-full transition duration-500 group-hover:scale-[1.02]"
+      />
+    </Link>
+
+    <div className="text-center lg:text-left">
+      <h2 className="font-display mx-auto max-w-xl text-[2.4rem] leading-[1.05] font-extrabold tracking-tight text-accent sm:text-5xl lg:mx-0 lg:text-[3.35rem]">
+  Birthdays should feel like a{" "}
+  <span className="relative inline-block">
+    celebration
+    <span className="absolute right-0 -bottom-1 left-0 h-[3px] rounded-full bg-ink" />
+  </span>
+  , not just a date.
+</h2>
+<p className="mx-auto mt-5 max-w-md text-[15px] leading-6 text-muted lg:mx-0">
+  Explore our birthday deal with a cake, a chocolate bouquet, and a handmade gift box. Every
+  detail is chosen to make them smile.
+</p>
+
+      <Link
+        to="/shop?category=Deals"
+        className="mt-6 inline-block rounded-full bg-brand px-7 py-3 text-sm font-semibold text-white shadow-lg shadow-primary/30 transition hover:brightness-110"
+      >
+        View the deals
+      </Link>
+    </div>
+  </section>
+)}
+<HowItWorks />
+<Reviews />
+<section className="mt-20 grid gap-8 border-t border-border pt-10 md:grid-cols-3 md:gap-0">
+  {FEATURES.map((f, i) => {
+    
+    const Icon = f.icon;
+    return (
+      <div
+        key={f.title}
+        className={`group flex cursor-pointer items-start gap-4 transition duration-300 hover:-translate-y-1 md:px-8 ${i > 0 ? "md:border-l md:border-border" : ""}`}
+      >
+        <Icon
+          size={44}
+          strokeWidth={1.5}
+          className="shrink-0 text-[#E15A3A] transition duration-300 group-hover:scale-110"
+        />
+        <div>
+          <h3 className="font-display text-lg font-semibold tracking-tight text-ink transition-colors duration-300 group-hover:text-accent">
+            {f.title}
+          </h3>
+          <p className="mt-1.5 text-[13px] leading-5 text-muted">{f.text}</p>
+        </div>
+      </div>
+    );
+  })}
+</section>
     </div>
   );
 }

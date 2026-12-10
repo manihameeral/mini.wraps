@@ -1,37 +1,103 @@
 import { Link } from "react-router-dom";
-import type { Product } from "../data/products";
+import { Heart } from "lucide-react";
+import type { Category, Product } from "../data/products";
 import { formatRs } from "../lib/cn";
-import { WishlistButton } from "./WishlistButton";
+import { useWishlist } from "../context/WishlistContext";
+import { useToast } from "../context/ToastContext";
+import { ProductRating } from "./Stars";
 
-export function ProductCard({ product }: { product: Product }) {
+function HeartButton({ product }: { product: Product }) {
+  const { has, toggle } = useWishlist();
+  const { toast } = useToast();
+  const saved = has(product.id);
+
+  const handleClick = (e: React.MouseEvent) => {
+    // the button sits inside a link, so stop the card from opening
+    e.preventDefault();
+    e.stopPropagation();
+    const nowSaved = toggle(product.id);
+    toast(
+      nowSaved
+        ? `${product.name} has been added to your wishlist.`
+        : `${product.name} has been removed from your wishlist.`,
+    );
+  };
+
+  return (
+    <button
+      type="button"
+      onClick={handleClick}
+      aria-label={saved ? "Remove from wishlist" : "Add to wishlist"}
+      aria-pressed={saved}
+      className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-accent transition hover:scale-110 hover:bg-accent/10"
+    >
+      <Heart size={20} className={saved ? "fill-current" : ""} />
+    </button>
+  );
+}
+
+export function ProductCard({
+  product,
+  editorial = false,
+  fromCategory,
+}: {
+  product: Product;
+  editorial?: boolean;
+  fromCategory?: Category;
+}) {
+  if (editorial) {
+    return (
+      <Link
+        to={`/product/${product.id}`}
+        state={{ fromCategory }}
+        className="group relative flex h-full flex-col rounded-[22px] border border-border bg-surface p-3 transition duration-300 hover:-translate-y-1 hover:shadow-lg"
+      >
+        <div className="relative mb-3 aspect-square shrink-0 overflow-hidden rounded-2xl bg-secondary">
+          <img
+            src={product.imageUrl}
+            alt={product.name}
+            className="h-full w-full object-cover transition duration-500 group-hover:scale-105"
+          />
+        </div>
+        <div className="flex min-w-0 flex-1 flex-col px-1 pr-11 pb-1">
+          <h3 className="line-clamp-2 font-display text-base font-semibold text-ink">
+            {product.name}
+          </h3>
+          <ProductRating productId={product.id} size={13} className="mt-1" />
+          <p className="mt-auto pt-1 text-sm font-bold text-ink">{formatRs(product.price)}</p>
+        </div>
+        <div className="absolute right-2.5 bottom-2">
+          <HeartButton product={product} />
+        </div>
+      </Link>
+    );
+  }
+
   return (
     <Link
       to={`/product/${product.id}`}
-      className="group overflow-hidden rounded-2xl border border-border bg-surface shadow-[0_2px_12px_rgba(45,27,74,0.05)] transition hover:-translate-y-0.5 hover:shadow-[0_8px_24px_rgba(123,53,168,0.12)]"
+      state={{ fromCategory }}
+      className="group relative flex h-full flex-col overflow-hidden rounded-[22px] border border-border bg-surface transition duration-300 hover:-translate-y-1 hover:shadow-lg"
     >
-      <div className="relative aspect-[4/3] overflow-hidden">
+      <div className="relative aspect-[4/3] shrink-0 overflow-hidden">
         <img
           src={product.imageUrl}
           alt={product.name}
           className="h-full w-full object-cover transition duration-500 group-hover:scale-105"
         />
-        <WishlistButton
-          productId={product.id}
-          productName={product.name}
-          className="absolute top-2.5 left-2.5 z-10"
-        />
-        {product.tags?.includes("bestseller") && (
-          <span className="absolute top-2.5 right-2.5 rounded-md bg-gold px-2 py-0.5 text-[9px] font-bold tracking-wide text-ink uppercase">
-            Bestseller
-          </span>
-        )}
       </div>
-      <div className="p-3">
-        <p className="mb-1 text-[10px] font-medium tracking-[0.08em] text-gold uppercase">
-          {product.category}
+      <div className="flex min-w-0 flex-1 flex-col p-3 pr-12">
+        <p className="mb-1 truncate text-[10px] font-medium tracking-[0.08em] text-muted uppercase">
+          {[product.category, ...(product.alsoIn ?? [])].join(" · ")}
         </p>
-        <h3 className="mb-1.5 line-clamp-2 text-sm font-semibold text-ink">{product.name}</h3>
-        <p className="text-[15px] font-bold text-primary">{formatRs(product.price)}</p>
+        <h3 className="mb-1 line-clamp-2 font-display text-base font-semibold text-ink">
+          {product.name}
+        </h3>
+        <ProductRating productId={product.id} size={13} className="mb-1" />
+        <p className="mt-auto pt-1 text-sm font-bold text-ink">{formatRs(product.price)}</p>
+      </div>
+      <div className="absolute right-2 bottom-1.5">
+        <HeartButton product={product} />
       </div>
     </Link>
   );

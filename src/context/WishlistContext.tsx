@@ -20,25 +20,35 @@ interface WishlistContextType {
 
 const WishlistContext = createContext<WishlistContextType | undefined>(undefined);
 
+const GUEST_WISHLIST_KEY = "@gift_shop_wishlist_guest";
+
 function wishlistKey(email: string) {
   return `@gift_shop_wishlist_${email}`;
 }
 
 export function WishlistProvider({ children }: { children: ReactNode }) {
-  const { user } = useAuth();
+  const { user, loading } = useAuth();
   const [ids, setIds] = useState<string[]>([]);
 
   useEffect(() => {
+    if (loading) return;
     if (!user) {
-      setIds([]);
+      setIds(readJson<string[]>(GUEST_WISHLIST_KEY, []));
       return;
     }
-    setIds(readJson<string[]>(wishlistKey(user.email), []));
-  }, [user]);
+    const guest = readJson<string[]>(GUEST_WISHLIST_KEY, []);
+    const saved = readJson<string[]>(wishlistKey(user.email), []);
+    const merged = [...new Set([...saved, ...guest])];
+    if (guest.length > 0) {
+      writeJson(wishlistKey(user.email), merged);
+      writeJson(GUEST_WISHLIST_KEY, []);
+    }
+    setIds(merged);
+  }, [user, loading]);
 
   const persist = (updated: string[]) => {
     setIds(updated);
-    if (user) writeJson(wishlistKey(user.email), updated);
+    writeJson(user ? wishlistKey(user.email) : GUEST_WISHLIST_KEY, updated);
   };
 
   const value = useMemo<WishlistContextType>(() => {

@@ -480,7 +480,7 @@ export default function CustomizePage() {
         type="button"
         onClick={handleAddToCart}
         disabled={!hasSelection}
-        className="flex w-full items-center justify-center gap-2 rounded-xl bg-primary py-4 text-base font-bold text-white disabled:opacity-50"
+        className="flex w-full items-center justify-center gap-2 rounded-xl bg-brand py-4 text-base font-bold text-white disabled:opacity-50"
       >
         <ShoppingBag size={16} />
         Add to Cart

@@ -1,3 +1,5 @@
+
+import DealDetailPage from "./pages/DealDetail";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { AuthProvider } from "./context/AuthContext";
 import { CartProvider } from "./context/CartContext";
@@ -36,23 +38,24 @@ export default function App() {
                 <Routes>
                   <Route path="/login" element={<LoginPage />} />
                   <Route path="/signup" element={<SignupPage />} />
-                  <Route element={<ProtectedRoute />}>
-                    <Route element={<Layout />}>
-                      <Route path="/" element={<HomePage />} />
-                      <Route path="/shop" element={<ShopPage />} />
-                      <Route path="/product/:id" element={<ProductDetailPage />} />
-                      <Route path="/customize" element={<CustomizePage />} />
-                      <Route path="/cart" element={<CartPage />} />
+                  <Route element={<Layout />}>
+                    <Route path="/" element={<HomePage />} />
+                    <Route path="/shop" element={<ShopPage />} />
+                    <Route path="/deal/:id" element={<DealDetailPage />} />
+                    <Route path="/product/:id" element={<ProductDetailPage />} />
+                    <Route path="/customize" element={<CustomizePage />} />
+                    <Route path="/cart" element={<CartPage />} />
+                    <Route path="/faq" element={<FAQPage />} />
+                    <Route path="/contact" element={<ContactPage />} />
+                    <Route path="/ai" element={<AIPage />} />
+                    <Route path="/ai-guide" element={<AIGuidePage />} />
+                    <Route path="/privacy" element={<PrivacyPage />} />
+                    <Route path="/wishlist" element={<WishlistPage />} />
+                    <Route element={<ProtectedRoute />}>
                       <Route path="/checkout" element={<CheckoutPage />} />
                       <Route path="/profile" element={<ProfilePage />} />
                       <Route path="/notes" element={<NotesPage />} />
-                      <Route path="/faq" element={<FAQPage />} />
-                      <Route path="/contact" element={<ContactPage />} />
                       <Route path="/change-password" element={<ChangePasswordPage />} />
-                      <Route path="/ai" element={<AIPage />} />
-                      <Route path="/ai-guide" element={<AIGuidePage />} />
-                      <Route path="/privacy" element={<PrivacyPage />} />
-                      <Route path="/wishlist" element={<WishlistPage />} />
                       <Route path="/orders" element={<OrdersPage />} />
                     </Route>
                   </Route>
