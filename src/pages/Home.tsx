@@ -18,12 +18,12 @@ const TAB_PRODUCTS: Record<Tab, typeof BESTSELLERS> = {
   "New Products": BESTSELLERS.slice(8, 12),
 };
 const CATEGORY_STYLES: Record<string, { bg: string; shadow: string; image: string }> = {
-  "Gift Boxes":    { bg: "#CFE8EC", shadow: "#F2677A", image: "public/categories/eid.png" },
-  "Baskets":       { bg: "#F6C6D0", shadow: "#F2677A", image: "public/categories/tanrica-pink-roses-9866257_1280-removebg-preview.png" },
-  "Bouquets":      { bg: "#D9E8CF", shadow: "#F2677A", image: "public/categories/bouquets.png" },
-  "Custom Hampers":{ bg: "#F7E0BF", shadow: "#E15A3A", image: "public/categories/hampers.png" },
-  "Eid":           { bg: "#E4D4F4", shadow: "#F2677A", image: "public/categories/gift box.png" },
-  "Birthday":      { bg: "#FBA5A5", shadow: "#F2677A", image: "public/categories/birthday.png" },
+  "Gift Boxes":    { bg: "#CFE8EC", shadow: "#F2677A", image: "public/Pictures/categories/eid.png" },
+  "Baskets":       { bg: "#F6C6D0", shadow: "#F2677A", image: "public/Pictures/categories/basket.png" },
+  "Bouquets":      { bg: "#D9E8CF", shadow: "#F2677A", image: "public/Pictures/categories/bouquets.png" },
+  "Custom Hampers":{ bg: "#F7E0BF", shadow: "#E15A3A", image: "public/Pictures/categories/hampers.png" },
+  "Eid":           { bg: "#E4D4F4", shadow: "#F2677A", image: "public/Pictures/categories/gift box.png" },
+  "Birthday":      { bg: "#FBA5A5", shadow: "#F2677A", image: "public/Pictures/categories/birthday.png" },
 };
 const DEFAULT_STYLE = { bg: "#F1E8FA", shadow: "#F2677A", image: "" };
 const FEATURES = [
@@ -113,7 +113,7 @@ function handleScroll() {
 
         <div className="overflow-hidden rounded-[28px] bg-secondary">
           <img
-            src="public/Banner.png"
+            src="public/Pictures/Banner.png"
             alt="A mini.wraps birthday gift box"
             className="h-[280px] w-full object-cover sm:h-[400px] lg:h-[400px]"
           />
