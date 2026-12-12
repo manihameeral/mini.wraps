@@ -49,9 +49,9 @@ export default function AIGuidePage() {
       <div className="mb-5 flex items-start gap-3 rounded-[14px] border border-primary/30 bg-primary/10 p-3.5">
         <Zap size={22} className="mt-0.5 text-gold" />
         <p className="text-[13px] leading-5 text-ink">
-          WrapWise is mini.wraps’ free gifting assistant. It asks five short questions, then
-          invents gift ideas that fit the person, gender, occasion, style, and budget, not only
-          gifts already listed in the shop.
+          WrapWise is mini.wraps’ free gifting assistant. It asks about the person, their age,
+          where they live, the occasion, their style, their interests, and the budget, then
+          looks up matching gifts in the shop and writes the suggestion from those gifts.
         </p>
       </div>
 
@@ -62,8 +62,7 @@ export default function AIGuidePage() {
         <div className="rounded-2xl border border-border bg-surface p-4 text-[13px] leading-6 text-ink">
           <p className="mb-2">
             Use WrapWise when you know who you are buying for, but you are not sure which gift to
-            pick. It thinks of gift ideas on its own from your quiz answers. mini.wraps can then
-            wrap that idea as a custom hamper.
+            pick. It retrieves gifts from the shop that fit your quiz, then explains why they fit.
           </p>
           <p>
             It is free. You can customize the idea, add it to your cart, or choose another idea
@@ -133,7 +132,7 @@ export default function AIGuidePage() {
       <button
         type="button"
         onClick={() => navigate("/ai")}
-        className="flex w-full items-center justify-center gap-2 rounded-xl bg-primary py-4 text-[15px] font-bold text-white"
+        className="flex w-full items-center justify-center gap-2 rounded-xl bg-accent py-4 text-[15px] font-bold text-white"
       >
         <Zap size={16} className="text-gold" />
         Open WrapWise AI

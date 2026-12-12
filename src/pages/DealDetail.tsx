@@ -1,20 +1,55 @@
-import { useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { ArrowLeft, Check, Info } from "lucide-react";
 import { DealCustomizePanel, type DealLine } from "../components/DealCustomizePanel";
 import { useCart } from "../context/CartContext";
-import { getDeal, type CartKey } from "../data/deals";
+import { getDeal, type CartKey, type Deal } from "../data/deals";
+import { fetchDeals } from "../lib/deals";
+import { readReturnTo } from "../lib/returnTo";
 
 // In cart fields mein jawab ke saath uska label bhi likha jata hai
 const KEEP_LABEL: CartKey[] = ["message", "addons"];
 
 export default function DealDetailPage() {
   const { id } = useParams();
-  const deal = getDeal(id);
+  const [deal, setDeal] = useState<Deal | undefined>(() => getDeal(id));
+  const [ready, setReady] = useState(false);
   const navigate = useNavigate();
+  const location = useLocation();
+  const returnTo = readReturnTo(location.state);
+
+  const goBack = () => {
+    const current = window.history.state?.idx;
+    if (returnTo && typeof returnTo.idx === "number" && typeof current === "number" && returnTo.idx < current) {
+      navigate(returnTo.idx - current);
+      return;
+    }
+    if (returnTo) {
+      navigate(returnTo.path, { replace: true });
+      return;
+    }
+    navigate("/shop?category=Deals");
+  };
   const { addCustomGift } = useCart();
   const [selected, setSelected] = useState(0);
   const [panelOpen, setPanelOpen] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    setReady(false);
+    fetchDeals().then((list) => {
+      if (cancelled) return;
+      if (list) setDeal(list.find((item) => item.id === id));
+      setReady(true);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [id]);
+
+  if (!deal && !ready) {
+    return <p className="py-20 text-center text-sm text-muted">Opening this offer…</p>;
+  }
 
   if (!deal) {
     return (
@@ -57,12 +92,13 @@ export default function DealDetailPage() {
 
   return (
     <div className="pb-6">
-      <Link
-        to="/shop?category=Deals"
+      <button
+        type="button"
+        onClick={goBack}
         className="mb-5 inline-flex items-center gap-1.5 text-sm font-medium text-muted hover:text-ink"
       >
-        <ArrowLeft size={15} /> Back to deals
-      </Link>
+        <ArrowLeft size={15} /> {returnTo ? "Back" : "Back to deals"}
+      </button>
 
       <div className="grid gap-8 lg:grid-cols-2">
         <div>
@@ -151,10 +187,16 @@ export default function DealDetailPage() {
           <div className="mt-8 flex flex-wrap gap-3">
             <button
               type="button"
-              onClick={() => setPanelOpen(true)}
-              className="rounded-full bg-brand px-7 py-3 text-sm font-semibold text-white shadow-lg shadow-primary/30 transition hover:brightness-110"
+              onClick={() => {
+                if (deal.steps.length === 0) {
+                  void handleConfirm([]);
+                  return;
+                }
+                setPanelOpen(true);
+              }}
+              className="rounded-full bg-accent px-7 py-3 text-sm font-semibold text-white shadow-[0_8px_20px_rgba(225,90,58,0.28)] transition hover:brightness-110"
             >
-              Customize your deal
+              {deal.steps.length === 0 ? "Add this offer" : "Customize your deal"}
             </button>
             {deal.category && (
               <Link

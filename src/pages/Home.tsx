@@ -1,13 +1,15 @@
 import { HowItWorks } from "../components/HowItWorks";
 import { getDeal } from "../data/deals";
+import { fetchDeals } from "../lib/deals";
 import { Reviews } from "../components/Reviews";
 import { useEffect, useRef, useState } from "react";
 import { Headphones, RotateCcw, Truck } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { BESTSELLERS, CATEGORIES } from "../data/products";
+import { useCatalog } from "../lib/catalog";
 import { ProductCard } from "../components/ProductCard";
-import { getOrders } from "../lib/orders";
+import { fetchOrders } from "../lib/orders";
 
 const TABS = ["Top Seller", "Trending", "New Products"] as const;
 type Tab = (typeof TABS)[number];
@@ -30,7 +32,7 @@ const FEATURES = [
   {
     icon: Truck,
     title: "Free Shipping",
-    text: "Enjoy free shipping on all orders above Rs. 10,000.",
+    text: "Enjoy free shipping on orders of Rs. 10,000 or more.",
     color: "text-accent",
   },
   {
@@ -47,11 +49,34 @@ const FEATURES = [
 ];
 
 export default function HomePage() {
-  const BIRTHDAY_DEAL = getDeal("birthday-box");
+  const catalogIds = new Set(useCatalog().map((product) => product.id));
+  const [birthdayDeal, setBirthdayDeal] = useState(() => getDeal("birthday-box"));
   const { user } = useAuth();
   const navigate = useNavigate();
   const firstName = user?.name?.split(" ")[0];
-  const hasOrdered = Boolean(user?.email && getOrders(user.email).length > 0);
+  const [hasOrdered, setHasOrdered] = useState(false);
+  useEffect(() => {
+    let cancelled = false;
+    fetchDeals().then((list) => {
+      if (!cancelled && list) setBirthdayDeal(list.find((deal) => deal.id === "birthday-box"));
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+  useEffect(() => {
+    if (!user?.email) {
+      setHasOrdered(false);
+      return;
+    }
+    let cancelled = false;
+    fetchOrders().then((orders) => {
+      if (!cancelled) setHasOrdered(orders.length > 0);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [user?.email]);
   const greeting = hasOrdered ? "Welcome back," : "Welcome,";
  const scrollerRef = useRef<HTMLDivElement>(null);
 const [active, setActive] = useState(0);
@@ -81,7 +106,7 @@ function handleScroll() {
             {greeting}
             {firstName ? <span className="font-medium text-ink"> {firstName}</span> : null}
           </p>
-          <h1 className="font-display max-w-xl text-[2.4rem] leading-[1.05] font-extrabold tracking-tight text-ink sm:text-5xl lg:text-[3.35rem]">
+          <h1 className="font-display max-w-xl text-[2rem] leading-[1.08] font-extrabold tracking-tight text-ink sm:text-5xl lg:text-[3.35rem]">
             Surprise them with gifts that make{" "}
             <span className="relative inline-block">
               memories
@@ -106,7 +131,7 @@ function handleScroll() {
               onClick={() => navigate("/ai")}
               className="text-sm font-semibold text-ink underline-offset-4 hover:underline"
             >
-              Let WrapWise pick one
+              Find a gift for them
             </button>
           </div>
         </div>
@@ -147,7 +172,7 @@ function handleScroll() {
               <span className="text-3xl">🎁</span>
             )}
           </div>
-          <span className="text-[11px] font-semibold tracking-[0.3em] text-ink uppercase">
+          <span className="text-[10px] font-semibold tracking-[0.14em] text-ink uppercase sm:text-[11px] sm:tracking-[0.3em]">
             {cat}
           </span>
         </Link>
@@ -194,7 +219,7 @@ function handleScroll() {
           {(TAB_PRODUCTS[t] ?? [])
   .filter(
     (product): product is NonNullable<typeof product> =>
-      product != null
+      product != null && catalogIds.has(product.id)
   )
   .map((product) => (
     <ProductCard
@@ -223,7 +248,7 @@ function handleScroll() {
     </Link>
   </div>
 </section>
-{BIRTHDAY_DEAL && (
+{birthdayDeal && (
   <section className="mt-14 grid items-center gap-8 lg:grid-cols-2 lg:gap-12">
     <Link
       to="/shop?category=Deals"
@@ -231,14 +256,14 @@ function handleScroll() {
       className="group block overflow-hidden rounded-3xl shadow-md transition duration-300 hover:-translate-y-1 hover:shadow-xl"
     >
       <img
-        src={BIRTHDAY_DEAL.images[0]}
+        src={birthdayDeal.images[0]}
         alt="Birthday deal: a cake, a chocolate bouquet and a birthday gift box"
         className="h-auto w-full transition duration-500 group-hover:scale-[1.02]"
       />
     </Link>
 
     <div className="text-center lg:text-left">
-      <h2 className="font-display mx-auto max-w-xl text-[2.4rem] leading-[1.05] font-extrabold tracking-tight text-accent sm:text-5xl lg:mx-0 lg:text-[3.35rem]">
+      <h2 className="font-display mx-auto max-w-xl text-[2rem] leading-[1.08] font-extrabold tracking-tight text-accent sm:text-5xl lg:mx-0 lg:text-[3.35rem]">
   Birthdays should feel like a{" "}
   <span className="relative inline-block">
     celebration
@@ -253,7 +278,7 @@ function handleScroll() {
 
       <Link
         to="/shop?category=Deals"
-        className="mt-6 inline-block rounded-full bg-brand px-7 py-3 text-sm font-semibold text-white shadow-lg shadow-primary/30 transition hover:brightness-110"
+        className="mt-6 inline-block rounded-full bg-primary px-7 py-3 text-sm font-semibold text-white shadow-lg shadow-primary/30 transition hover:brightness-110"
       >
         View the deals
       </Link>

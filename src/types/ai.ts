@@ -11,11 +11,14 @@ export type Gender = "Male" | "Female";
 export type Budget = "Rs 1000" | "Rs 2000" | "Rs 3000" | "Rs 5000+";
 
 export interface QuizAnswers {
-  recipient: Recipient;
+  recipient: string;
   gender: Gender;
-  occasion: Occasion;
-  personality: Personality;
-  budget: Budget;
+  age: string;
+  place: string;
+  occasion: string;
+  personality: string;
+  interest: string;
+  budget: string;
 }
 
 export interface SuggestedGift {

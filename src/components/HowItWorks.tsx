@@ -7,17 +7,17 @@ const STEPS = [
   {
     title: "Choose a gift",
     text: "Browse our gift boxes, bouquets and hampers, and pick the one that feels right for them.",
-    duration: 5500,
+    duration: 1600,
   },
   {
     title: "Customize it",
     text: "Choose colours, add a personal note or their name, and make it truly theirs.",
-    duration: 5200,
+    duration: 2200,
   },
   {
     title: "We wrap it by hand and deliver",
     text: "Every gift is wrapped by hand with care, then delivered to their door.",
-    duration: 6400,
+    duration: 5000,
   },
 ];
 
@@ -83,30 +83,32 @@ function GiftArt() {
 export function HowItWorks() {
   const rootRef = useRef<HTMLElement>(null);
   const [step, setStep] = useState(0);
-  const [inView, setInView] = useState(false);
+  const [playing, setPlaying] = useState(false);
   const [reduce] = useState(
     () => window.matchMedia("(prefers-reduced-motion: reduce)").matches,
   );
 
   const goTo = useCallback((n: number) => setStep(n), []);
 
-  // play only while the section is on screen
   useEffect(() => {
     const el = rootRef.current;
-    if (!el) return;
-    const io = new IntersectionObserver(([entry]) => setInView(entry.isIntersecting), {
-      threshold: 0.35,
-    });
+    if (!el || reduce) return;
+    const io = new IntersectionObserver(
+      ([entry]) => setPlaying(entry.isIntersecting),
+      { threshold: 0.25 },
+    );
     io.observe(el);
     return () => io.disconnect();
-  }, []);
+  }, [reduce]);
 
-  // autoplay: move to the next step after its duration
   useEffect(() => {
-    if (!inView || reduce) return;
-    const t = window.setTimeout(() => goTo((step + 1) % STEPS.length), STEPS[step].duration);
+    if (!playing || reduce) return;
+    const t = window.setTimeout(
+      () => setStep((current) => (current + 1) % STEPS.length),
+      STEPS[step].duration,
+    );
     return () => window.clearTimeout(t);
-  }, [inView, reduce, step, goTo]);
+  }, [playing, reduce, step]);
 
   // which place in the stack a card is in: 0 = front
   const off = (i: number) => (i - step + STEPS.length) % STEPS.length;
@@ -127,7 +129,13 @@ export function HowItWorks() {
 
       <div className="grid items-center gap-8 lg:grid-cols-2 lg:gap-12">
         {/* scrapbook scene */}
-        <div className="sb-stage" data-step={step} data-active={inView} aria-hidden="true">
+        <div
+          className="sb-stage"
+          data-step={step}
+          data-active={playing && !reduce}
+          style={vars({ "--sb-dur": `${STEPS[step].duration}ms` })}
+          aria-hidden="true"
+        >
           <i className="sb-washi sb-washi-a" />
           <i className="sb-washi sb-washi-b" />
 
@@ -240,9 +248,9 @@ export function HowItWorks() {
                         <p className="mt-1 text-sm leading-6 text-muted">{s.text}</p>
                       </div>
                     </div>
-                    {active && (
+                    {playing && active && (
                       <span
-                        key={`${step}-${inView}`}
+                        key={step}
                         className="sb-fill"
                         style={{ animationDuration: `${s.duration}ms` }}
                       />
@@ -255,7 +263,7 @@ export function HowItWorks() {
 
           <Link
             to="/shop"
-            className="mt-6 inline-block rounded-full bg-brand px-7 py-3 text-sm font-semibold text-white shadow-lg shadow-primary/30 transition hover:brightness-110"
+            className="mt-6 inline-block rounded-full bg-primary px-7 py-3 text-sm font-semibold text-white shadow-lg shadow-primary/30 transition hover:brightness-110"
           >
             Pick your gift
           </Link>

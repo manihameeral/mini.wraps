@@ -1,6 +1,7 @@
 
 import DealDetailPage from "./pages/DealDetail";
-import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
+import { useEffect } from "react";
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { AuthProvider } from "./context/AuthContext";
 import { CartProvider } from "./context/CartContext";
 import { ThemeProvider } from "./context/ThemeContext";
@@ -17,6 +18,7 @@ import CustomizePage from "./pages/Customize";
 import CartPage from "./pages/Cart";
 import CheckoutPage from "./pages/Checkout";
 import ProfilePage from "./pages/Profile";
+import PersonalDetailsPage from "./pages/PersonalDetails";
 import NotesPage from "./pages/Notes";
 import FAQPage from "./pages/FAQ";
 import ContactPage from "./pages/Contact";
@@ -26,10 +28,42 @@ import AIGuidePage from "./pages/AIGuide";
 import PrivacyPage from "./pages/Privacy";
 import WishlistPage from "./pages/Wishlist";
 import OrdersPage from "./pages/Orders";
+import AdminPage from "./pages/Admin";
+
+const LAST_PAGE_KEY = "mini.wraps.lastPage";
+const SKIP_BACK = [
+  "/login",
+  "/signup",
+  "/checkout",
+  "/profile",
+  "/profile/details",
+  "/notes",
+  "/change-password",
+  "/orders",
+  "/cart",
+  "/admin",
+];
+
+function RememberLastPage() {
+  const { pathname, search, hash } = useLocation();
+  useEffect(() => {
+    if (SKIP_BACK.some((path) => pathname === path)) return;
+    const idx = window.history.state?.idx;
+    sessionStorage.setItem(
+      LAST_PAGE_KEY,
+      JSON.stringify({
+        path: `${pathname}${search}${hash}`,
+        idx: typeof idx === "number" ? idx : 0,
+      }),
+    );
+  }, [pathname, search, hash]);
+  return null;
+}
 
 export default function App() {
   return (
     <BrowserRouter>
+      <RememberLastPage />
       <ThemeProvider>
         <AuthProvider>
           <CartProvider>
@@ -38,6 +72,7 @@ export default function App() {
                 <Routes>
                   <Route path="/login" element={<LoginPage />} />
                   <Route path="/signup" element={<SignupPage />} />
+                  <Route path="/admin" element={<AdminPage />} />
                   <Route element={<Layout />}>
                     <Route path="/" element={<HomePage />} />
                     <Route path="/shop" element={<ShopPage />} />
@@ -54,6 +89,7 @@ export default function App() {
                     <Route element={<ProtectedRoute />}>
                       <Route path="/checkout" element={<CheckoutPage />} />
                       <Route path="/profile" element={<ProfilePage />} />
+                      <Route path="/profile/details" element={<PersonalDetailsPage />} />
                       <Route path="/notes" element={<NotesPage />} />
                       <Route path="/change-password" element={<ChangePasswordPage />} />
                       <Route path="/orders" element={<OrdersPage />} />

@@ -1,6 +1,7 @@
 import type { Plugin } from "vite";
 import type { QuizAnswers } from "../src/types/ai.ts";
 import { askGemini } from "./askGemini.ts";
+import { retrieveForWrapWise } from "./rag.ts";
 
 function readJsonBody(req: NodeJS.ReadableStream): Promise<QuizAnswers> {
   return new Promise((resolve, reject) => {
@@ -27,7 +28,7 @@ export function recommendPlugin(apiKey: string): Plugin {
     }
     try {
       const answers = await readJsonBody(req);
-      if (!answers?.recipient || !answers.gender || !answers.occasion || !answers.personality || !answers.budget) {
+      if (!answers?.recipient || !answers.gender || !answers.age || !answers.place || !answers.occasion || !answers.personality || !answers.interest || !answers.budget) {
         res.statusCode = 400;
         res.setHeader("Content-Type", "application/json");
         res.end(JSON.stringify({ error: "Missing quiz answers" }));
@@ -39,7 +40,8 @@ export function recommendPlugin(apiKey: string): Plugin {
         res.end(JSON.stringify({ error: "Gemini is not configured" }));
         return;
       }
-      const result = await askGemini(apiKey, answers);
+      const passages = await retrieveForWrapWise(apiKey, answers);
+      const result = await askGemini(apiKey, answers, passages);
       res.setHeader("Content-Type", "application/json");
       res.end(JSON.stringify(result));
     } catch (error) {

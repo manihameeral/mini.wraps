@@ -1,4 +1,4 @@
-import type { DetailGroup } from "../lib/groupDetails";
+import type { DetailGroup } from "../lib/groupDetails.ts";
 export type Category =
   | "Gift Boxes"
   | "Baskets"
@@ -23,6 +23,7 @@ export interface Product {
   size?: string; // e.g. "Box 25 x 20 cm"
   prepTime?: string; // e.g. "Ready in 2-3 days"
   note?: string; // e.g. "Colours may vary slightly"
+  archived?: boolean;
 }
 
 export const CATEGORIES: Category[] = [
@@ -1673,3 +1674,8 @@ export const BESTSELLERS: Product[] = [
   .filter((p): p is Product => p !== undefined);
 
 export const SHIPPING = 300;
+export const FREE_SHIPPING_FROM = 10000;
+
+export function shippingFor(subtotal: number) {
+  return subtotal >= FREE_SHIPPING_FROM ? 0 : SHIPPING;
+}

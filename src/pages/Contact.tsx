@@ -97,7 +97,7 @@ export default function ContactPage() {
         type="button"
         onClick={handleSend}
         disabled={sending}
-        className="flex w-full items-center justify-center rounded-xl bg-primary py-4 text-base font-bold text-white disabled:opacity-70"
+        className="flex w-full items-center justify-center rounded-xl bg-accent py-4 text-base font-bold text-white disabled:opacity-70"
       >
         {sending ? <LoaderCircle className="animate-spin" /> : "Send Message"}
       </button>

@@ -6,7 +6,7 @@ import { useToast } from "../context/ToastContext";
 
 export default function ChangePasswordPage() {
   const navigate = useNavigate();
-  const { changePassword } = useAuth();
+  const { user, changePassword } = useAuth();
   const { toast } = useToast();
   const [current, setCurrent] = useState("");
   const [next, setNext] = useState("");
@@ -54,32 +54,40 @@ export default function ChangePasswordPage() {
         <h1 className="text-lg font-bold text-ink">Change Password</h1>
       </div>
 
-      {fields.map((field) => (
-        <div key={field.label} className="mb-4">
-          <label className="mb-2 block text-[13px] font-medium">{field.label}</label>
-          <div className="flex items-center rounded-xl border-[1.5px] border-border bg-surface px-4">
-            <input
-              className="w-full py-3.5 text-[15px] outline-none"
-              value={field.value}
-              onChange={(e) => field.onChange(e.target.value)}
-              placeholder="••••••••"
-              type="password"
-            />
-            <Lock size={16} className="text-muted" />
-          </div>
-        </div>
-      ))}
+      {!user?.hasPassword ? (
+        <p className="rounded-xl border border-border bg-surface p-4 text-sm text-muted">
+          This account uses Google, so it does not have a password on mini.wraps.
+        </p>
+      ) : (
+        <>
+          {fields.map((field) => (
+            <div key={field.label} className="mb-4">
+              <label className="mb-2 block text-[13px] font-medium">{field.label}</label>
+              <div className="flex items-center rounded-xl border-[1.5px] border-border bg-surface px-4">
+                <input
+                  className="w-full py-3.5 text-[15px] outline-none"
+                  value={field.value}
+                  onChange={(e) => field.onChange(e.target.value)}
+                  placeholder="••••••••"
+                  type="password"
+                />
+                <Lock size={16} className="text-muted" />
+              </div>
+            </div>
+          ))}
 
-      {error && <p className="mb-4 rounded-lg bg-[#FFF0EE] p-3 text-[13px] text-danger">{error}</p>}
+          {error && <p className="mb-4 rounded-lg bg-danger/10 p-3 text-[13px] text-danger">{error}</p>}
 
-      <button
-        type="button"
-        onClick={handleChange}
-        disabled={loading}
-        className="w-full rounded-xl bg-primary py-4 text-base font-bold text-white disabled:opacity-70"
-      >
-        {loading ? "Updating..." : "Update Password"}
-      </button>
+          <button
+            type="button"
+            onClick={handleChange}
+            disabled={loading}
+            className="w-full rounded-xl bg-accent py-4 text-base font-bold text-white disabled:opacity-70"
+          >
+            {loading ? "Updating..." : "Update Password"}
+          </button>
+        </>
+      )}
     </div>
   );
 }

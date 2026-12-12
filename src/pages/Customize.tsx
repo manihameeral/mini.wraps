@@ -1,10 +1,11 @@
 import { useRef, useState } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
-import { Check, Circle, Gift, ImagePlus, Info, Pencil, Plus, ShoppingBag, Star, Sun, Trash2 } from "lucide-react";
+import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
+import { ArrowLeft, Check, Circle, Gift, ImagePlus, Info, Pencil, Plus, ShoppingBag, Star, Sun, Trash2 } from "lucide-react";
 import { PrintPhotos } from "../components/PrintPhotos";
 import { useCart } from "../context/CartContext";
 import { useToast } from "../context/ToastContext";
 import { cn, formatRs } from "../lib/cn";
+import { readReturnTo } from "../lib/returnTo";
 import { compressImage, MAX_PRINT_PHOTOS } from "../lib/compressImage";
 
 interface PricedOption {
@@ -165,7 +166,9 @@ function newExtraId() {
 
 export default function CustomizePage() {
   const navigate = useNavigate();
+  const location = useLocation();
   const [params] = useSearchParams();
+  const returnTo = readReturnTo(location.state);
   const { addCustomGift } = useCart();
   const { toast } = useToast();
 
@@ -214,6 +217,23 @@ export default function CustomizePage() {
   const hasSelection = lineItems.length > 0;
   const fromAI = params.get("fromAI") === "true";
 
+  const goBack = () => {
+    const current = window.history.state?.idx;
+    if (returnTo && typeof returnTo.idx === "number" && typeof current === "number" && returnTo.idx < current) {
+      navigate(returnTo.idx - current);
+      return;
+    }
+    if (returnTo) {
+      navigate(returnTo.path, { replace: true });
+      return;
+    }
+    if (location.key !== "default") {
+      navigate(-1);
+      return;
+    }
+    navigate("/ai");
+  };
+
   const handleAddCustom = () => {
     const name = customName.trim();
     if (!name) {
@@ -260,7 +280,7 @@ export default function CustomizePage() {
       await addCustomGift({
         name: "Custom Gift Hamper",
         price: total,
-        imageUrl: "/images/logo.png",
+        imageUrl: "",
         customDetails: {
           flowers: flowers.join(", ") || "Not specified",
           chocolates: chocolates.join(", ") || "Not specified",
@@ -283,6 +303,16 @@ export default function CustomizePage() {
 
   return (
     <div className="mx-auto max-w-3xl">
+      {(returnTo || fromAI) && (
+        <button
+          type="button"
+          onClick={goBack}
+          className="mb-4 inline-flex items-center gap-1.5 text-sm font-medium text-ink"
+        >
+          <ArrowLeft size={18} />
+          Back
+        </button>
+      )}
       <div className="mb-1.5 flex items-center gap-2.5">
         <h1 className="text-[26px] font-bold text-ink">Customize</h1>
         {fromAI && (
@@ -447,9 +477,9 @@ export default function CustomizePage() {
                 {item.group === "Chocolates" && <Gift size={14} className="mt-0.5 text-gold" />}
                 {item.group === "Ribbon" && <Circle size={14} className="mt-0.5 text-gold" />}
                 {item.group === "Add-Ons" && <Star size={14} className="mt-0.5 text-gold" />}
-                <span className="w-20 text-[13px] text-muted">{item.group}</span>
-                <span className="flex-1 text-[13px] font-semibold text-ink">{item.name}</span>
-                <span className="text-[13px] font-semibold text-primary">{formatRs(item.price)}</span>
+                <span className="w-16 shrink-0 text-[13px] text-muted">{item.group}</span>
+                <span className="min-w-0 flex-1 text-[13px] font-semibold break-words text-ink">{item.name}</span>
+                <span className="shrink-0 text-[13px] font-semibold text-primary">{formatRs(item.price)}</span>
               </div>
             ))}
             {photos.length > 0 && (
@@ -480,7 +510,7 @@ export default function CustomizePage() {
         type="button"
         onClick={handleAddToCart}
         disabled={!hasSelection}
-        className="flex w-full items-center justify-center gap-2 rounded-xl bg-brand py-4 text-base font-bold text-white disabled:opacity-50"
+        className="flex w-full items-center justify-center gap-2 rounded-xl bg-accent py-4 text-base font-bold text-white disabled:opacity-50"
       >
         <ShoppingBag size={16} />
         Add to Cart

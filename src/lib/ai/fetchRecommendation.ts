@@ -1,4 +1,4 @@
-import { buildRecommendationFromIdeas, getRecommendation, type GeminiGiftIdea } from "./getRecommendation";
+import { buildRecommendationFromIds, getRecommendation } from "./getRecommendation";
 import type { AIRecommendation, QuizAnswers } from "../../types/ai";
 
 export async function fetchRecommendation(answers: QuizAnswers): Promise<AIRecommendation> {
@@ -9,14 +9,12 @@ export async function fetchRecommendation(answers: QuizAnswers): Promise<AIRecom
       body: JSON.stringify(answers),
     });
     if (!response.ok) throw new Error("Gemini unavailable");
-    const data = (await response.json()) as {
-      explanation?: string;
-      ideas?: GeminiGiftIdea[];
-    };
-    const recommendation = buildRecommendationFromIdeas(answers, data.ideas ?? [], data.explanation);
+    const data = (await response.json()) as { explanation?: string; productIds?: unknown };
+    const productIds = Array.isArray(data.productIds) ? data.productIds.filter((id): id is string => typeof id === "string") : [];
+    const recommendation = buildRecommendationFromIds(answers, productIds, data.explanation);
     if (recommendation) return recommendation;
   } catch {
-    // Use the local matcher if Gemini is down or returns nothing usable.
+    // The local retriever still uses the same shop gifts when generation is unavailable.
   }
   return getRecommendation(answers);
 }

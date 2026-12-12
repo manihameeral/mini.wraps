@@ -11,7 +11,8 @@ import {
   Flower2,
   Tag,
 } from "lucide-react";
-import { CATEGORIES, PRODUCTS, type Category } from "../data/products";
+import { CATEGORIES, type Category } from "../data/products";
+import { useCatalog } from "../lib/catalog";
 import { ProductCard } from "../components/ProductCard";
 import { cn } from "../lib/cn";
 import type { LucideIcon } from "lucide-react";
@@ -31,6 +32,7 @@ const ICONS: Record<string, LucideIcon> = {
 
 export default function ShopPage() {
   const [params, setParams] = useSearchParams();
+  const products = useCatalog();
   const active = (params.get("category") as Tab | null) ?? "All";
 
   const grouped = useMemo(() => {
@@ -39,10 +41,10 @@ export default function ShopPage() {
     return cats
       .map((category) => ({
         category,
-        products: PRODUCTS.filter((p) => p.category === category || p.alsoIn?.includes(category)),
+        products: products.filter((p) => p.category === category || p.alsoIn?.includes(category)),
       }))
       .filter((group) => group.products.length > 0);
-  }, [active]);
+  }, [active, products]);
 
   const setCategory = (cat: Tab) => {
     if (cat === "All") setParams({});
@@ -51,8 +53,8 @@ export default function ShopPage() {
 
   return (
     <div>
-      <h1 className="mb-3.5 text-[26px] font-bold text-ink">Our Collection</h1>
-      <div className="mb-5 flex gap-2 overflow-x-auto pb-1">
+      <h1 className="mb-3.5 font-display text-[26px] font-bold tracking-tight text-ink">Our Collection</h1>
+      <div className="mb-5 flex max-w-full gap-2 overflow-x-auto pb-1 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {(["All", ...CATEGORIES, "Deals"] as const).map((cat) => {
           const Icon = ICONS[cat] ?? Gift;
           const isActive = active === cat;
@@ -84,7 +86,7 @@ export default function ShopPage() {
         <div className="space-y-8">
           {grouped.map(({ category, products }) => (
             <section key={category}>
-              <h2 className="mb-3.5 text-lg font-bold text-ink">{category}</h2>
+              <h2 className="mb-3.5 font-display text-2xl font-bold tracking-tight text-ink">{category}</h2>
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
                 {products.map((product) => (
                   <ProductCard key={product.id} product={product} fromCategory={category} />

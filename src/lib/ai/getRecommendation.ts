@@ -400,18 +400,81 @@ const GIFT_MATCH: Record<string, GiftMatch> = {
   },
 };
 
-function who(recipient: Recipient): string {
-  if (recipient === "Mom") return "your mom";
-  if (recipient === "Partner") return "your partner";
-  if (recipient === "Sibling") return "your sibling";
-  if (recipient === "Teacher") return "your teacher";
-  return "your friend";
+function relation(answers: QuizAnswers) {
+  if (answers.recipient === "Mom") return "your mother";
+  if (answers.recipient === "Partner") return "your partner";
+  if (answers.recipient === "Teacher") return "your teacher";
+  if (answers.recipient === "Friend") return "your friend";
+  if (answers.recipient === "Sibling") return answers.gender === "Female" ? "your sister" : "your brother";
+  return answers.recipient.trim() || "them";
 }
 
-function occasionLine(occasion: Occasion): string {
-  if (occasion === "Just Because") return "a just-because gift";
-  if (occasion === "Sorry") return "a sorry gift";
-  return `a ${occasion.toLowerCase()} gift`;
+function lifeStage(age: string, gender: QuizAnswers["gender"]) {
+  const their = gender === "Female" ? "her" : "his";
+  const known: Record<string, string> = {
+    "Under 12": "still young",
+    Teen: "a teenager",
+    "18-25": `in ${their} twenties`,
+    "26-35": `in ${their} thirties`,
+    "36-50": `in ${their} forties`,
+    "50+": "over 50",
+  };
+  return known[age] ?? `aged ${age.trim()}`;
+}
+
+function giftOpening(occasion: string) {
+  const known: Record<string, string> = {
+    Birthday: "birthday gift",
+    Anniversary: "anniversary gift",
+    Sorry: "gentle apology",
+    Congratulations: "congratulations gift",
+    "Just Because": "just-because gift",
+    Eid: "Eid gift",
+  };
+  const phrase = known[occasion] ?? `${occasion.trim().toLowerCase()} gift`;
+  return /^[aeiou]/i.test(phrase) ? `An ${phrase}` : `A ${phrase}`;
+}
+
+function money(budget: string) {
+  const value = budget.trim();
+  if (/^rs\b/i.test(value)) return value.replace(/^rs/i, "Rs");
+  const amount = value.replace(/[^0-9+]/g, "");
+  return amount ? `Rs ${amount}` : value;
+}
+
+function budgetCap(value: string) {
+  if (value in BUDGET_MAX) return BUDGET_MAX[value as Budget];
+  const amount = Number(value.replace(/[^0-9]/g, ""));
+  return Number.isFinite(amount) && amount > 0 ? amount : 2000;
+}
+
+function occasionName(occasion: string) {
+  const known: Record<string, string> = {
+    Birthday: "birthday",
+    Anniversary: "anniversary",
+    Sorry: "apology",
+    Congratulations: "congratulations",
+    "Just Because": "just-because moment",
+    Eid: "Eid",
+  };
+  return known[occasion] ?? occasion.trim().toLowerCase();
+}
+
+export function why(answers: QuizAnswers) {
+  const tone = answers.personality.trim().toLowerCase();
+  const interest = answers.interest.trim().toLowerCase();
+  const who = relation(answers);
+  const place = answers.place.trim();
+  const pronoun = answers.gender === "Female" ? "She" : "He";
+  return `${giftOpening(answers.occasion)} for ${who} in ${place}, ${lifeStage(answers.age, answers.gender)}. ${pronoun} prefers a ${tone} feeling, with ${interest} kept in mind, and the spend stays within ${money(answers.budget)}. The gift should feel personal to ${who}, close to life in ${place}, and right for this ${occasionName(answers.occasion)}.`;
+}
+
+function insideOf(product: Product) {
+  const grouped = (product.detailGroups ?? []).flatMap((group) => group.items);
+  const listed = product.details ?? [];
+  const full = (grouped.length ? grouped : listed).map((item) => item.trim()).filter(Boolean);
+  if (full.length) return full;
+  return GIFT_MATCH[product.id]?.contents ?? [];
 }
 
 function toSuggested(product: Product): SuggestedGift {
@@ -421,12 +484,12 @@ function toSuggested(product: Product): SuggestedGift {
     description: product.description,
     estimatedPrice: `Rs ${product.price.toLocaleString()}`,
     imageUrl: product.imageUrl,
-    contents: GIFT_MATCH[product.id]?.contents ?? [product.description],
+    contents: insideOf(product),
   };
 }
 
 export function catalogForQuiz(answers: QuizAnswers) {
-  const maxBudget = BUDGET_MAX[answers.budget] ?? 2000;
+  const maxBudget = budgetCap(answers.budget);
   return PRODUCTS.filter(
     (product) =>
       !SKIP_IDS.has(product.id) &&
@@ -459,17 +522,12 @@ export function buildRecommendationFromIds(
   }
   if (picked.length === 0) return null;
 
-  const fallback = getRecommendation(answers);
-  const extras = [fallback, ...fallback.alternatives]
-  .map((gift) => PRODUCTS.find((p) => p.id === gift.productId))
-  .filter((product): product is Product => {
-    if (!product) return false;
-    return !seen.has(product.id);
-  });
-  while (picked.length < 3 && extras.length > 0) {
-    const next = extras.shift()!;
-    seen.add(next.id);
-    picked.push(next);
+  for (const passage of retrieveGifts(answers, 8)) {
+    if (picked.length >= 3) break;
+    const product = PRODUCTS.find((item) => item.id === passage.id);
+    if (!product || seen.has(product.id)) continue;
+    seen.add(product.id);
+    picked.push(product);
   }
 
   const [primary, ...rest] = picked;
@@ -480,53 +538,7 @@ export function buildRecommendationFromIds(
     alternatives: rest.slice(0, 2).map(toSuggested),
     explanation:
       explanation?.trim() ||
-      `This is ${occasionLine(answers.occasion)} for ${who(answers.recipient)}. They like ${answers.personality.toLowerCase()} gifts, your budget is ${answers.budget}, and this pick suits a ${answers.gender.toLowerCase()} recipient.`,
-  };
-}
-
-export interface GeminiGiftIdea {
-  giftName: string;
-  description?: string;
-  contents: string[];
-  price: number;
-}
-
-export function buildRecommendationFromIdeas(
-  answers: QuizAnswers,
-  ideas: GeminiGiftIdea[],
-  explanation?: string,
-): AIRecommendation | null {
-  const cleaned = ideas
-    .map((idea) => ({
-      giftName: String(idea.giftName ?? "").trim(),
-      description: String(idea.description ?? "").trim(),
-      contents: (Array.isArray(idea.contents) ? idea.contents : [])
-        .map((item) => String(item).trim())
-        .filter(Boolean),
-      price: Number(idea.price),
-    }))
-    .filter((idea) => idea.giftName && idea.contents.length > 0 && idea.price > 0)
-    .slice(0, 3);
-
-  if (cleaned.length === 0) return null;
-
-  const toGift = (idea: (typeof cleaned)[number]): SuggestedGift => ({
-    giftName: idea.giftName,
-    description: idea.description,
-    estimatedPrice: `Rs ${idea.price.toLocaleString()}`,
-    imageUrl: "",
-    contents: idea.contents,
-  });
-
-  const [primary, ...rest] = cleaned;
-  return {
-    id: `ai-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-    ...toGift(primary),
-    occasionTag: answers.occasion,
-    alternatives: rest.map(toGift),
-    explanation:
-      explanation?.trim() ||
-      `This is ${occasionLine(answers.occasion)} for ${who(answers.recipient)}. They like ${answers.personality.toLowerCase()} gifts, and your budget is ${answers.budget}.`,
+      why(answers),
   };
 }
 
@@ -536,10 +548,10 @@ function scoreProduct(product: Product, answers: QuizAnswers, maxBudget: number)
   if (!fitsGender(product.id, answers.gender)) return -1;
 
   let score = 0;
-  if (match.occasions.includes(answers.occasion)) score += 50;
+  if ((match.occasions as readonly string[]).includes(answers.occasion)) score += 50;
   else if (product.category === answers.occasion) score += 40;
-  if (match.recipients.includes(answers.recipient)) score += 30;
-  if (match.personalities.includes(answers.personality)) score += 25;
+  if ((match.recipients as readonly string[]).includes(answers.recipient)) score += 30;
+  if ((match.personalities as readonly string[]).includes(answers.personality)) score += 25;
 
   const closeness = 1 - Math.abs(product.price - maxBudget) / maxBudget;
   score += Math.round(closeness * 15);
@@ -553,30 +565,85 @@ function scoreProduct(product: Product, answers: QuizAnswers, maxBudget: number)
   return score;
 }
 
-export function getRecommendation(answers: QuizAnswers): AIRecommendation {
-  const maxBudget = BUDGET_MAX[answers.budget] ?? 2000;
-  const ranked = PRODUCTS.map((product) => ({
-    product,
-    score: scoreProduct(product, answers, maxBudget),
-  }))
-    .filter((row) => row.score >= 0)
+const QUERY_STOP = new Set([
+  "the", "and", "for", "with", "their", "they", "are", "from", "this", "that", "your", "gift", "gifts",
+]);
+
+export type GiftPassage = {
+  id: string;
+  name: string;
+  category: string;
+  price: number;
+  text: string;
+};
+
+function passageText(product: Product) {
+  const inside = (product.details ?? []).slice(0, 6).join(", ");
+  const tags = (product.tags ?? []).join(", ");
+  const about = product.description.replace(/\s+/g, " ").trim().slice(0, 180);
+  return `${product.name} | id ${product.id} | ${product.category} | Rs ${product.price}${tags ? ` | ${tags}` : ""} | ${about}${inside ? ` | inside: ${inside}` : ""}`;
+}
+
+function queryTokens(answers: QuizAnswers) {
+  return [answers.recipient, answers.gender, answers.age, answers.place, answers.occasion, answers.personality, answers.interest]
+    .join(" ")
+    .toLowerCase()
+    .split(/[^a-z0-9+]+/)
+    .filter((word) => word.length > 2 && !QUERY_STOP.has(word));
+}
+
+export function retrieveGifts(answers: QuizAnswers, limit = 8): GiftPassage[] {
+  const maxBudget = budgetCap(answers.budget);
+  const tokens = queryTokens(answers);
+  const interest = answers.interest.toLowerCase();
+  const eligible = PRODUCTS.filter(
+    (product) => !product.archived && !SKIP_IDS.has(product.id) && product.price <= maxBudget && fitsGender(product.id, answers.gender),
+  );
+  const ranked = eligible
+    .map((product) => {
+      const matched = scoreProduct(product, answers, maxBudget);
+      let score = matched < 0 ? 0 : matched;
+      const hay = [product.name, product.category, ...(product.alsoIn ?? []), ...(product.tags ?? []), ...(product.details ?? []), product.description]
+        .join(" ")
+        .toLowerCase();
+      for (const token of tokens) {
+        if (product.name.toLowerCase().includes(token)) score += 8;
+        else if (hay.includes(token)) score += 3;
+      }
+      if (interest && hay.includes(interest)) score += 12;
+      return { product, score };
+    })
     .sort((a, b) => b.score - a.score || a.product.price - b.product.price);
 
-  const pool =
-    ranked.length > 0
-      ? ranked
-      : PRODUCTS.filter((p) => GIFT_MATCH[p.id] && !SKIP_IDS.has(p.id) && fitsGender(p.id, answers.gender))
-          .sort((a, b) => a.price - b.price)
-          .map((product) => ({ product, score: 0 }));
+  const chosen = ranked.some((row) => row.score > 0) ? ranked.filter((row) => row.score > 0) : ranked;
+  return chosen.slice(0, limit).map((row) => ({
+    id: row.product.id,
+    name: row.product.name,
+    category: row.product.category,
+    price: row.product.price,
+    text: passageText(row.product),
+  }));
+}
 
-  const pick = pool[0].product;
-  const alternatives = pool.slice(1, 3).map((row) => toSuggested(row.product));
-
+export function getRecommendation(answers: QuizAnswers): AIRecommendation {
+  const passages = retrieveGifts(answers, 3);
+  const pick = PRODUCTS.find((product) => product.id === passages[0]?.id);
+  const alternatives = passages.slice(1).map((passage) => PRODUCTS.find((product) => product.id === passage.id)).filter((product): product is Product => Boolean(product));
+  if (!pick) {
+    const spare = PRODUCTS.find((product) => !SKIP_IDS.has(product.id) && fitsGender(product.id, answers.gender)) ?? PRODUCTS[0];
+    return {
+      id: `ai-${Date.now()}`,
+      ...toSuggested(spare),
+      occasionTag: answers.occasion,
+      alternatives: [],
+      explanation: why(answers),
+    };
+  }
   return {
     id: `ai-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
     ...toSuggested(pick),
     occasionTag: answers.occasion,
-    alternatives,
-    explanation: `This is ${occasionLine(answers.occasion)} for ${who(answers.recipient)}. They like ${answers.personality.toLowerCase()} gifts, your budget is ${answers.budget}, and these picks suit a ${answers.gender.toLowerCase()} recipient.`,
+    alternatives: alternatives.map(toSuggested),
+    explanation: why(answers),
   };
 }

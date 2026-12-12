@@ -74,7 +74,7 @@ export default function NotesPage() {
           onClick={addNote}
           disabled={!draft.trim()}
           className={`flex w-full items-center justify-center gap-1.5 rounded-[10px] py-3 text-sm font-semibold ${
-            draft.trim() ? "bg-primary text-white" : "bg-border text-muted"
+            draft.trim() ? "bg-accent text-white" : "bg-border text-muted"
           }`}
         >
           <Plus size={16} />
@@ -113,7 +113,7 @@ export default function NotesPage() {
                     <button
                       type="button"
                       onClick={saveEdit}
-                      className="rounded-lg bg-primary px-4 py-2 text-[13px] font-semibold text-white"
+                      className="rounded-lg bg-accent px-4 py-2 text-[13px] font-semibold text-white"
                     >
                       Save
                     </button>

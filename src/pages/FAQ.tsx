@@ -1,15 +1,26 @@
 import { useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { ArrowLeft, ChevronDown, ChevronUp, HelpCircle } from "lucide-react";
-import { SHIPPING } from "../data/products";
+import {
+  ArrowLeft,
+  ChevronDown,
+  Gift,
+  Mail,
+  Package,
+  ScrollText,
+  Wallet,
+  Zap,
+} from "lucide-react";
+import type { LucideIcon } from "lucide-react";
+import { FREE_SHIPPING_FROM, SHIPPING } from "../data/products";
 import { formatRs } from "../lib/cn";
 
 type Item = { id?: string; q: string; a?: string; points?: string[] };
-type Section = { category: string; items: Item[] };
+type Section = { category: string; icon: LucideIcon; items: Item[] };
 
 const FAQ_DATA: Section[] = [
   {
     category: "Orders",
+    icon: Package,
     items: [
       {
         q: "How do I place an order?",
@@ -25,16 +36,29 @@ const FAQ_DATA: Section[] = [
       },
       {
         q: "Can I cancel or modify my order?",
-        a: "Contact us immediately at manihameeral@gmail.com if you need to cancel or change an order. Available hours are 10 AM to 10 PM.",
+        a: "You can cancel an order within 24 hours of placing it, before it is delivered. Open the order and choose Cancel order.",
+      },
+      {
+        q: "When is shipping free?",
+        a: `Shipping is free from ${formatRs(FREE_SHIPPING_FROM)}.`,
+      },
+      {
+        q: "If I cancel my order, will my payment be refunded?",
+        a: "If you paid by JazzCash or Sadapay and cancel within 24 hours, before the gift is made, the full amount is sent back to the same number. Cash on delivery has nothing to return. After the gift is being made, or after it is delivered, the payment is not refunded unless the gift arrives damaged.",
       },
     ],
   },
   {
-    category: "WrapWise AI",
+    category: "WrapWise",
+    icon: Zap,
     items: [
       {
         q: "What is WrapWise AI?",
-        a: "WrapWise is our smart gifting assistant. Answer a 5-step quiz about the recipient, gender, occasion, personality, and budget, and WrapWise invents gift ideas that fit, not only items already listed in the shop.",
+        a: "WrapWise is our smart gifting assistant. Answer a quiz about the recipient, gender, age, region and location, occasion, personality, interest, and budget. WrapWise looks up matching gifts in the shop, then writes the suggestion from those gifts.",
+      },
+      {
+        q: "What is Ask mini.wraps?",
+        a: "Ask mini.wraps is the chat on the shop pages. It answers in English, Urdu, or Roman Urdu, about the website, the catalog, the shop rules, and your own orders. WrapWise is separate: that quiz retrieves shop gifts and writes a suggestion from them.",
       },
       {
         q: "Is WrapWise AI free to use?",
@@ -48,6 +72,7 @@ const FAQ_DATA: Section[] = [
   },
   {
     category: "Payment",
+    icon: Wallet,
     items: [
       {
         q: "What payment methods do you accept?",
@@ -64,7 +89,8 @@ const FAQ_DATA: Section[] = [
     ],
   },
   {
-    category: "Gifts & Customization",
+    category: "Gifts",
+    icon: Gift,
     items: [
       {
         q: "What types of gifts do you offer?",
@@ -85,7 +111,8 @@ const FAQ_DATA: Section[] = [
     ],
   },
   {
-    category: "Contact & Support",
+    category: "Contact",
+    icon: Mail,
     items: [
       {
         q: "How can I contact mini.wraps?",
@@ -99,35 +126,43 @@ const FAQ_DATA: Section[] = [
   },
   {
     category: "Policies",
+    icon: ScrollText,
     items: [
       {
         id: "terms",
         q: "Terms of service",
         points: [
-          "Every gift is handmade to order, so colours and designs may vary slightly from the pictures.",
-          "Customized gifts are made from the details you give us. Please check them before you place your order.",
-          "For Cash on Delivery orders, 50% is paid in advance via JazzCash or Sadapay, and the balance on delivery.",
-          "To cancel or change an order, contact us as soon as possible. Available hours are 10 AM to 10 PM.",
-          "Cakes need at least 3 days notice, and custom hamper deals at least 1 week.",
+          "mini.wraps is operated by Maniha Meeral. By placing an order, you agree to these terms.",
+          "Prices are in Pakistani rupees. The amount due is the total shown at checkout, including any shipping charge.",
+          "Gifts are handmade to order. Colour, flowers, and arrangement may differ slightly from the photographs, and that difference is not a defect.",
+          "Please check names, messages, photos, and custom choices before you order. We make the gift from the details you submit.",
+          "We accept an order when we confirm it. We may refuse an order we cannot fulfil, and we will tell you if we do.",
+          "For Cash on Delivery, you pay 50% of the order total in advance by JazzCash or Sadapay. The balance is due on delivery. We do not dispatch the order until that advance is received.",
+          "To cancel or change an order, email manihameeral@gmail.com as soon as possible, between 10:00 a.m. and 10:00 p.m. Once making has started, we may be unable to cancel the order or refund the advance.",
+          "Cakes need at least 3 days of notice, and custom hamper deals at least 1 week. Delivery times are estimates, not guaranteed dates.",
+          "Custom, personalised, and perishable gifts cannot be returned because you changed your mind. If a gift arrives damaged or not as ordered, contact us within 7 days of delivery with photographs. We will replace that item or refund its price.",
+          "Our liability for an order is limited to the price you paid for the affected item, except where the law of Pakistan does not allow that limit. These terms are governed by the laws of Pakistan.",
         ],
       },
       {
         id: "privacy",
         q: "Privacy policy",
         points: [
-          "We collect your name, email, phone number and delivery address to process your orders.",
-          "If you subscribe to offers, we use your email address to send them to you.",
-          "We do not store any card or account details on our servers.",
-          "We do not sell your details.",
+          "We collect your name and email when you create an account, and your name, email, phone number, city, postal code, and delivery address when you place an order. Saved delivery details stay on this device only if you tick that choice.",
+          "Your account and orders are stored for mini.wraps on the shop server. Your cart stays in this browser. If you subscribe to offers, we also keep that email address so we can send them.",
+          "If you use WrapWise, your quiz answers may be processed by Google Gemini to suggest a gift. If you use Ask mini.wraps, your question may be processed the same way, together with shop prices and, when you are signed in, your own order status. We do not send your phone number, delivery address, or payment screenshot, and we do not use these questions for advertising.",
+          "We do not collect or store card numbers or wallet passwords. Payments made through JazzCash or Sadapay are handled by those services.",
+          "We do not sell your personal information. To ask about it, or to have a subscribed email removed, write to manihameeral@gmail.com.",
         ],
       },
       {
         id: "shipping",
         q: "Shipping policy",
         points: [
-          `Shipping is a flat rate of ${formatRs(SHIPPING)} per order.`,
-          "Standard delivery takes 4-5 business days within the city. Same-day delivery may be available on request.",
-          "If your gift arrives damaged, you can return it within 7 days of delivery. Please send us photos and we will arrange a replacement or refund.",
+          `Shipping is a flat charge of ${formatRs(SHIPPING)} per order, added to the total at checkout. Shipping is free when the order subtotal is ${formatRs(FREE_SHIPPING_FROM)} or more.`,
+          "We deliver to the city and address you enter at checkout. Standard delivery is estimated at 4 to 5 business days. Same-day delivery applies only if we confirm it. These times are estimates, not guaranteed dates.",
+          "Please give a complete address and a phone number we can reach. We are not responsible for delay caused by an incorrect address or by the recipient being unavailable.",
+          "If a gift arrives damaged or not as ordered, contact us within 7 days of delivery and send photographs. We will replace that item or refund its price. Custom, personalised, and perishable gifts cannot be returned for a change of mind.",
         ],
       },
     ],
@@ -151,32 +186,27 @@ function FAQItem({ id, q, a, points }: Item) {
   }, [hash, id]);
 
   return (
-    <div
-      ref={ref}
-      id={id}
-      className="mb-2 scroll-mt-24 rounded-xl border border-border bg-surface"
-    >
+    <div ref={ref} id={id} className="scroll-mt-24 border-b border-border">
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
-        className="flex w-full items-center gap-2.5 p-3.5 text-left"
+        className="flex w-full items-center gap-3 py-3.5 text-left"
       >
-        <span className="flex-1 text-sm font-semibold leading-5 text-ink">{q}</span>
-        {open ? (
-          <ChevronUp size={16} className="text-gold" />
-        ) : (
-          <ChevronDown size={16} className="text-gold" />
-        )}
+        <span className="flex-1 text-[15px] font-medium leading-5 text-ink">{q}</span>
+        <ChevronDown
+          size={18}
+          className={`shrink-0 text-muted transition ${open ? "rotate-180" : ""}`}
+        />
       </button>
       {open && (
-        <div className="px-3.5 pb-3.5">
-          {a && <p className="text-[13px] leading-[21px] text-ink">{a}</p>}
+        <div className="pb-4">
+          {a && <p className="text-sm leading-6 text-muted">{a}</p>}
           {points && (
-            <ul className="space-y-2">
+            <ul className="space-y-2.5">
               {points.map((pt) => (
-                <li key={pt} className="flex items-start gap-2.5 text-[13px] leading-5 text-ink">
-                  <span className="mt-[7px] h-1.5 w-1.5 shrink-0 rounded-full bg-gold" />
+                <li key={pt} className="flex items-start gap-2.5 text-sm leading-6 text-muted">
+                  <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-primary" />
                   {pt}
                 </li>
               ))}
@@ -191,33 +221,37 @@ function FAQItem({ id, q, a, points }: Item) {
 export default function FAQPage() {
   const navigate = useNavigate();
   return (
-    <div className="mx-auto max-w-2xl">
-      <div className="mb-5 flex items-center gap-3">
-        <button type="button" onClick={() => navigate(-1)} className="rounded-lg p-2 hover:bg-secondary">
-          <ArrowLeft size={20} />
+    <div className="mx-auto max-w-lg pt-1">
+      <div className="flex items-center gap-2">
+        <button type="button" onClick={() => navigate(-1)} className="p-1 text-ink" aria-label="Back">
+          <ArrowLeft size={22} />
         </button>
-        <h1 className="text-lg font-bold text-ink">Q & A</h1>
+        <h1 className="text-lg font-bold text-ink">About</h1>
       </div>
-
-      <div className="mb-7 flex items-start gap-3 rounded-[14px] border border-primary/30 bg-primary/10 p-3.5">
-        <HelpCircle size={22} className="mt-0.5 text-gold" />
-        <p className="text-[13px] leading-5 text-ink">
-          Have a question? Find answers below or reach us anytime at manihameeral@gmail.com
-        </p>
-      </div>
+      <p className="mt-3 font-display text-lg leading-snug text-ink">
+        The little details behind every gift.
+      </p>
+      <p className="mt-1 text-sm leading-6 text-muted">
+        How an order is placed, paid for, and delivered. Still wondering? Write to{" "}
+        <a href="mailto:manihameeral@gmail.com" className="font-medium text-primary">
+          manihameeral@gmail.com
+        </a>.
+      </p>
 
       {FAQ_DATA.map((section) => (
-        <div key={section.category} className="mb-6">
-          <div className="mb-2.5 flex items-center gap-2">
-            <span className="h-1.5 w-1.5 rounded-full bg-gold" />
-            <h2 className="text-[13px] font-bold tracking-wide text-primary uppercase">
+        <section key={section.category} className="mt-8">
+          <div className="mb-1 flex items-center gap-3">
+            <span className="flex h-10 w-10 items-center justify-center rounded-full bg-secondary text-primary">
+              <section.icon size={18} />
+            </span>
+            <h2 className="text-[11px] font-semibold tracking-[0.16em] text-muted uppercase">
               {section.category}
             </h2>
           </div>
           {section.items.map((item) => (
             <FAQItem key={item.q} {...item} />
           ))}
-        </div>
+        </section>
       ))}
     </div>
   );

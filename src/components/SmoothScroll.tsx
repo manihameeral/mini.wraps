@@ -3,7 +3,9 @@ import Lenis from "lenis";
 
 export function SmoothScroll() {
   useEffect(() => {
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const phone = window.matchMedia("(max-width: 767px)");
+    if (reduce.matches || phone.matches) return;
 
     const lenis = new Lenis({ lerp: 0.1 });
     let raf = 0;

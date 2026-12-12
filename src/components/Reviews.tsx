@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { User } from "lucide-react";
 
-type Review = {
+export type Review = {
   title: string;
   text: string;
   name: string;
@@ -11,7 +11,7 @@ type Review = {
 };
 
 // SAMPLE TEXT: replace with real reviews from your customers
-const REVIEWS: Review[] = [
+export const REVIEWS: Review[] = [
   { title: " Made her cry happy tears", text: "Thank you soo much for packing this order on urgent call & Thanks for giving this cute tiny Crochet Bow band. My friend loved it sooo much. Always satisfied with your work 🥺❤️" , name: "Alina Islam", product: "Gift Box", date: "October 2025", rating: 5 },
   { title: "Worth every rupee", text: "Thank you so much. These were Sooo elegant & Cute 🥺. Sb friends ko bohot passand aya.❤️", name: "Hira Sheikh", product: "Custom Hamper (Bracelets)", date: "September 2025", rating: 5 },
   { title: "Absolutely Loved it!", text: "I really can't thank you enough for your kindness & cuteness 😍. Your hamper is a tremendous help, and I truly appreciate it. The service is amazing 🤩. You're a lifesaver Yar!💜", name: "Aliza Aanwar", product: "Memory Box", date: "August 2025", rating: 4 },
@@ -128,7 +128,7 @@ export function Reviews() {
         className="relative"
         style={{ height: `calc(100svh + ${REVIEWS.length * STEP_VH}vh)` }}
       >
-        <div className="sticky top-0 flex h-svh flex-col items-center justify-center px-1 pb-20 md:pb-0">
+        <div className="sticky top-0 flex h-[calc(100svh-4.5rem)] flex-col items-center justify-center px-1 pb-24 md:h-svh md:pb-0">
           <div className="mb-8 text-center">
             <p className="text-[11px] font-semibold tracking-[0.35em] text-accent uppercase">
               Testimonials
@@ -149,11 +149,11 @@ export function Reviews() {
                 className="col-start-1 row-start-1 self-center rounded-3xl border border-border bg-surface p-6 shadow-md sm:p-8"
               >
                 <div className="flex items-center justify-between gap-3">
-                  <span className="rounded-full bg-green-100 px-3 py-1 text-[11px] font-semibold text-green-700">
+                  <span className="rounded-full bg-secondary px-3 py-1 text-[11px] font-semibold text-primary">
                     Verified purchase
                   </span>
                   <span
-                    className="text-sm tracking-widest text-[#E9A23B]"
+                    className="text-sm tracking-widest text-accent"
                     aria-label={`${review.rating} out of 5 stars`}
                   >
                     {"★".repeat(review.rating)}

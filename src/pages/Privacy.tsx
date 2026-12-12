@@ -4,27 +4,43 @@ import { ArrowLeft } from "lucide-react";
 const SECTIONS = [
   {
     title: "Who we are",
-    body: "mini.wraps is a gift boutique founded by Maniha Meeral. We wrap and deliver gift boxes, baskets, bouquets, and custom hampers.",
+    body: "mini.wraps is a gift boutique operated by Maniha Meeral. This policy describes the personal information we handle when you use this website, create an account, place an order, subscribe to offers, use WrapWise, or use Ask mini.wraps.",
   },
   {
     title: "What we collect",
-    body: "When you create an account we store your name, email, and password on this device. Orders, cart items, and your theme choice are also saved locally so you can pick up where you left off.",
+    body: "When you create an account, we store your name, email address, and a protected hash of your password on the shop server. If you sign in with Google, we receive the name and email address Google shares with us. We do not receive your Google password. At checkout we collect the name, email, phone number, city, postal code, and delivery address, together with your items, message, and any photos you attach for printing. Those delivery details are kept in this browser only if you tick the choice to save them for next time. If you join the offer list, we collect the email address you enter.",
+  },
+  {
+    title: "Where it is kept",
+    body: "Your account and orders are stored for mini.wraps on the shop server. Your cart, wishlist, saved delivery details, and theme choice stay in this browser. Clearing this site’s data removes what is kept on that device, not the account or orders already placed. An email address you subscribe with is also sent to mini.wraps so we can send new offers. We use Resend to deliver those emails.",
   },
   {
     title: "How we use it",
-    body: "We use this information to sign you in, place orders, remember your cart, and show your order history. We do not sell your details to anyone.",
+    body: "We use this information to sign you in, take and show your orders, remember your cart, deliver the gift to the address you gave, and, if you subscribed, email you when a new offer is added. We do not sell your personal information, and we do not use it for third-party advertising.",
+  },
+  {
+    title: "WrapWise",
+    body: "If you use WrapWise, your quiz answers (who the gift is for, gender, occasion, personality, and budget) are sent to our site and may be processed by Google Gemini to produce a gift idea. If that service is unavailable, the suggestion is chosen on your device. We do not use quiz answers for advertising.",
+  },
+  {
+    title: "Ask mini.wraps",
+    body: "If you use the shop chat, your question and the recent messages in that chat are sent to our site. To answer, we include shop prices, offers, and, when you are signed in, the status of your own orders. That text may be processed by Google Gemini. We do not send your phone number, delivery address, or payment screenshot. We do not use these questions for advertising. If Gemini is unavailable, the answer is written from the shop data on our site.",
   },
   {
     title: "Payments",
-    body: "Checkout supports JazzCash, Sadapay, and Cash on Delivery. Payment details you enter stay with you and the payment method you choose. mini.wraps does not keep card numbers on this site.",
+    body: "Checkout offers JazzCash, Sadapay, and Cash on Delivery. mini.wraps does not collect or store card numbers, wallet PINs, or payment-account passwords. If you pay by JazzCash or Sadapay, the screenshot you attach is emailed to mini.wraps so the payment can be confirmed. For Cash on Delivery, we record the method and the amount due.",
   },
   {
-    title: "WrapWise AI",
-    body: "If you use WrapWise, your quiz answers are sent only to create a gift idea. We do not use them for ads.",
+    title: "How long we keep it",
+    body: "Information stored in your browser remains until you delete it or clear this site’s data. We keep a subscribed email address until you ask us to remove it.",
+  },
+  {
+    title: "Your requests",
+    body: "You may ask what subscriber information we hold, or ask us to delete it, by emailing manihameeral@gmail.com. Account and order records stored on your device can be removed by clearing this site’s data in your browser.",
   },
   {
     title: "Contact",
-    body: "Questions about privacy can be sent to manihameeral@gmail.com or Instagram @mini.wraps.",
+    body: "Questions about this policy can be sent to manihameeral@gmail.com or to Instagram @mini.wraps.",
   },
 ];
 
@@ -41,7 +57,7 @@ export default function PrivacyPage() {
       </div>
 
       <p className="mb-6 text-sm leading-6 text-muted">
-        Last updated August 2026. This note explains how mini.wraps handles your information.
+        Last updated December 2026. This policy explains how mini.wraps collects, uses, and stores personal information.
       </p>
 
       <div className="space-y-4">

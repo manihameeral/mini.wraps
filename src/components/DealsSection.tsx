@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { DEALS, MAX_DEALS } from "../data/deals";
+import { DEALS, MAX_DEALS, type Deal } from "../data/deals";
+import { fetchDeals } from "../lib/deals";
 
 // Set the REAL end date of your offers. The timer hides itself once it passes.
 const DEAL_ENDS = new Date("2026-12-01T23:59:59");
@@ -25,7 +26,17 @@ function useCountdown(end: Date) {
 
 export function DealsSection() {
   const time = useCountdown(DEAL_ENDS);
-  const deals = DEALS.slice(0, MAX_DEALS);
+  const [deals, setDeals] = useState<Deal[]>(DEALS.slice(0, MAX_DEALS));
+
+  useEffect(() => {
+    let cancelled = false;
+    fetchDeals().then((list) => {
+      if (!cancelled && list) setDeals(list.slice(0, MAX_DEALS));
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   return (
     <section>

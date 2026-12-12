@@ -1,11 +1,19 @@
 import type { QuizAnswers } from "../src/types/ai";
 import { askGemini } from "../server/askGemini";
+import { retrieveForWrapWise } from "../server/rag";
 
 function isQuizAnswers(value: unknown): value is QuizAnswers {
   if (!value || typeof value !== "object") return false;
   const answers = value as QuizAnswers;
   return Boolean(
-    answers.recipient && answers.gender && answers.occasion && answers.personality && answers.budget,
+    answers.recipient &&
+      answers.gender &&
+      answers.age &&
+      answers.place &&
+      answers.occasion &&
+      answers.personality &&
+      answers.interest &&
+      answers.budget,
   );
 }
 
@@ -29,7 +37,8 @@ export default async function handler(req: { method?: string; body?: unknown }, 
   }
 
   try {
-    const result = await askGemini(apiKey, req.body);
+    const passages = await retrieveForWrapWise(apiKey, req.body);
+    const result = await askGemini(apiKey, req.body, passages);
     res.status(200).json(result);
   } catch (error) {
     res.status(502).json({ error: error instanceof Error ? error.message : "Gemini failed" });

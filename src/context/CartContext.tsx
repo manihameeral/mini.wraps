@@ -38,6 +38,7 @@ interface CartContextType {
   clear: () => Promise<void>;
   itemCount: number;
   subtotal: number;
+  ready: boolean;
 }
 
 const CartContext = createContext<CartContextType | undefined>(undefined);
@@ -67,6 +68,7 @@ function newId() {
 export function CartProvider({ children }: { children: ReactNode }) {
   const { user, loading } = useAuth();
   const [items, setItems] = useState<CartItem[]>([]);
+  const [ready, setReady] = useState(false);
 
   useEffect(() => {
     if (loading) return;
@@ -82,6 +84,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
       writeJson(GUEST_CART_KEY, []);
     }
     setItems(merged);
+    setReady(true);
   }, [user, loading]);
 
   const persist = async (updated: CartItem[]) => {
@@ -128,8 +131,9 @@ export function CartProvider({ children }: { children: ReactNode }) {
       clear,
       itemCount: items.reduce((sum, i) => sum + i.quantity, 0),
       subtotal: items.reduce((sum, i) => sum + i.price * i.quantity, 0),
+      ready,
     };
-  }, [items, user]);
+  }, [items, user, ready]);
 
   return <CartContext.Provider value={value}>{children}</CartContext.Provider>;
 }

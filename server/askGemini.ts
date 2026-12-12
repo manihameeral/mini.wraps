@@ -1,18 +1,9 @@
+import { why, type GiftPassage } from "../src/lib/ai/getRecommendation.ts";
 import type { QuizAnswers } from "../src/types/ai.js";
 
 const MODELS = ["gemini-2.5-flash", "gemini-2.0-flash", "gemini-1.5-flash"];
 
-const BUDGET_CAP: Record<string, number> = {
-  "Rs 1000": 1600,
-  "Rs 2000": 2000,
-  "Rs 3000": 3000,
-  "Rs 5000+": 5500,
-};
-
-function extractJson(text: string): {
-  explanation?: string;
-  ideas?: Array<{ giftName?: string; description?: string; contents?: string[]; price?: number }>;
-} {
+function extractJson(text: string): { explanation?: string; productIds?: unknown } {
   const trimmed = text.trim();
   const fenced = trimmed.match(/```(?:json)?\s*([\s\S]*?)```/);
   const raw = fenced ? fenced[1] : trimmed;
@@ -22,29 +13,29 @@ function extractJson(text: string): {
   return JSON.parse(raw.slice(start, end + 1));
 }
 
-export async function askGemini(apiKey: string, answers: QuizAnswers) {
-  const cap = BUDGET_CAP[answers.budget] ?? 2000;
+export async function askGemini(apiKey: string, answers: QuizAnswers, passages: GiftPassage[]) {
+  const allowed = new Set(passages.map((passage) => passage.id));
   const prompt = `You are WrapWise, the gift assistant for mini.wraps, a Pakistani boutique that wraps and delivers gifts.
 
-A customer answered this quiz:
+Use retrieval-augmented generation. The gifts below were retrieved from the shop for this quiz. Recommend only from this list. Do not invent a gift, a price, or contents that are not in the list. Do not use em dashes.
+
+Quiz:
 - Recipient: ${answers.recipient}
 - Gender: ${answers.gender}
+- Age: ${answers.age}
+- Region and location: ${answers.place}
 - Occasion: ${answers.occasion}
 - Personality: ${answers.personality}
-- Budget: ${answers.budget} (stay at or under Rs ${cap})
+- Interest: ${answers.interest}
+- Budget: ${answers.budget}
 
-Invent 3 original gift ideas yourself. Do not limit yourself to a fixed shop catalog. Suggest thoughtful, practical gifts someone in Pakistan could actually give, such as snacks, perfume, clothes, jewellery, books, mugs, plants, hampers, keepsakes, and similar. mini.wraps can assemble and wrap the idea as a custom hamper. Do not use em dashes.
+Retrieved gifts:
+${passages.map((passage, index) => `${index + 1}. ${passage.text}`).join("\n")}
 
-Gender rules are strict:
-- If gender is Male, do not recommend jewellery, jhumkas, bangles, hijabs, scrunchies, nail kits, or other women-only gifts.
-- If gender is Female, do not recommend men's clothing, wallets, or men's perfume unless it clearly fits.
-
-Each idea needs a short name, 3-6 specific items inside, and a realistic price in Pakistani rupees.
+Choose the 3 best ids for this person, best first. Do not describe the gifts.
 
 Return JSON only:
-{"explanation":"2-4 short, plain sentences about why these ideas fit. No luxury marketing language.","ideas":[{"giftName":"...","description":"one short line","contents":["item 1","item 2","item 3"],"price":1800},{"giftName":"...","description":"...","contents":["..."],"price":1500},{"giftName":"...","description":"...","contents":["..."],"price":2000}]}
-
-Best idea first, then 2 alternatives. Prices must be numbers, not strings.`;
+{"productIds":["id","id","id"]}`;
 
   let lastError = "Gemini request failed";
   for (const model of MODELS) {
@@ -59,7 +50,7 @@ Best idea first, then 2 alternatives. Prices must be numbers, not strings.`;
         body: JSON.stringify({
           contents: [{ role: "user", parts: [{ text: prompt }] }],
           generationConfig: {
-            temperature: 0.7,
+            temperature: 0.2,
             responseMimeType: "application/json",
           },
         }),
@@ -75,13 +66,16 @@ Best idea first, then 2 alternatives. Prices must be numbers, not strings.`;
     }
     const text = data.candidates?.[0]?.content?.parts?.map((part) => part.text ?? "").join("") ?? "";
     const parsed = extractJson(text);
-    if (Array.isArray(parsed.ideas) && parsed.ideas.length > 0) {
+    const productIds = Array.isArray(parsed.productIds)
+      ? parsed.productIds.filter((id): id is string => typeof id === "string" && allowed.has(id))
+      : [];
+    if (productIds.length > 0) {
       return {
-        explanation: typeof parsed.explanation === "string" ? parsed.explanation : "",
-        ideas: parsed.ideas,
+        explanation: why(answers),
+        productIds: [...new Set(productIds)].slice(0, 3),
       };
     }
-    lastError = "Gemini did not return gift ideas";
+    lastError = "Gemini did not choose retrieved gifts";
   }
   throw new Error(lastError);
 }

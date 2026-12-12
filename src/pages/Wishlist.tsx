@@ -1,5 +1,5 @@
 import { useNavigate } from "react-router-dom";
-import { Heart, ShoppingBag } from "lucide-react";
+import { ArrowLeft, Heart, ShoppingBag } from "lucide-react";
 import { useCart } from "../context/CartContext";
 import { useWishlist } from "../context/WishlistContext";
 import { useToast } from "../context/ToastContext";
@@ -13,10 +13,6 @@ export default function WishlistPage() {
   const { toast } = useToast();
 
   const handleAddToCart = async (product: (typeof items)[number]) => {
-    if (product.customizable) {
-      navigate("/customize");
-      return;
-    }
     await addProduct({
       productId: product.id,
       name: product.name,
@@ -26,26 +22,38 @@ export default function WishlistPage() {
     toast(`${product.name} has been added to your cart.`);
   };
 
+  const header = (
+    <div className="mb-1 flex items-center gap-2">
+      <button type="button" onClick={() => navigate(-1)} className="p-1 text-ink" aria-label="Back">
+        <ArrowLeft size={22} />
+      </button>
+      <h1 className="text-lg font-bold text-ink">Wishlist</h1>
+    </div>
+  );
+
   if (items.length === 0) {
     return (
-      <div className="flex min-h-[60vh] flex-col items-center justify-center text-center">
-        <Heart size={52} className="text-muted" />
-        <h1 className="mt-4 text-lg font-semibold text-ink">Your wishlist is empty</h1>
-        <p className="mt-1.5 text-sm text-muted">Tap the heart on a gift to save it for later</p>
-        <button
-          type="button"
-          onClick={() => navigate("/shop")}
-          className="mt-6 rounded-xl bg-primary px-7 py-3.5 text-sm font-bold text-white"
-        >
-          Browse Gifts
-        </button>
+      <div>
+        {header}
+        <div className="flex min-h-[50vh] flex-col items-center justify-center text-center">
+          <Heart size={52} className="text-muted" />
+          <p className="mt-4 text-lg font-semibold text-ink">Your wishlist is empty</p>
+          <p className="mt-1.5 text-sm text-muted">Tap the heart on a gift to save it for later</p>
+          <button
+            type="button"
+            onClick={() => navigate("/shop")}
+            className="mt-6 rounded-xl bg-accent px-7 py-3.5 text-sm font-bold text-white"
+          >
+            Browse Gifts
+          </button>
+        </div>
       </div>
     );
   }
 
   return (
     <div>
-      <h1 className="mb-1 text-[26px] font-bold text-ink">Wishlist</h1>
+      {header}
       <p className="mb-5 text-sm text-muted">
         {items.length} {items.length === 1 ? "gift" : "gifts"} saved
       </p>
@@ -57,7 +65,7 @@ export default function WishlistPage() {
               <button
                 type="button"
                 onClick={() => handleAddToCart(product)}
-                className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-primary py-2 text-[12px] font-bold text-white"
+                className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-accent py-2 text-[12px] font-bold text-white"
               >
                 <ShoppingBag size={13} />
                 {formatRs(product.price)}

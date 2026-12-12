@@ -4,7 +4,6 @@ import type { Category, Product } from "../data/products";
 import { formatRs } from "../lib/cn";
 import { useWishlist } from "../context/WishlistContext";
 import { useToast } from "../context/ToastContext";
-import { ProductRating } from "./Stars";
 
 function HeartButton({ product }: { product: Product }) {
   const { has, toggle } = useWishlist();
@@ -63,7 +62,6 @@ export function ProductCard({
           <h3 className="line-clamp-2 font-display text-base font-semibold text-ink">
             {product.name}
           </h3>
-          <ProductRating productId={product.id} size={13} className="mt-1" />
           <p className="mt-auto pt-1 text-sm font-bold text-ink">{formatRs(product.price)}</p>
         </div>
         <div className="absolute right-2.5 bottom-2">
@@ -90,10 +88,9 @@ export function ProductCard({
         <p className="mb-1 truncate text-[10px] font-medium tracking-[0.08em] text-muted uppercase">
           {[product.category, ...(product.alsoIn ?? [])].join(" · ")}
         </p>
-        <h3 className="mb-1 line-clamp-2 font-display text-base font-semibold text-ink">
+        <h3 className="mb-1 line-clamp-2 font-display text-sm font-semibold text-ink sm:text-base">
           {product.name}
         </h3>
-        <ProductRating productId={product.id} size={13} className="mb-1" />
         <p className="mt-auto pt-1 text-sm font-bold text-ink">{formatRs(product.price)}</p>
       </div>
       <div className="absolute right-2 bottom-1.5">

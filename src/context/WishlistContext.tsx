@@ -8,7 +8,8 @@ import {
 } from "react";
 import { useAuth } from "./AuthContext";
 import { readJson, writeJson } from "../lib/storage";
-import { PRODUCTS, type Product } from "../data/products";
+import { type Product } from "../data/products";
+import { useCatalog } from "../lib/catalog";
 
 interface WishlistContextType {
   ids: string[];
@@ -28,6 +29,7 @@ function wishlistKey(email: string) {
 
 export function WishlistProvider({ children }: { children: ReactNode }) {
   const { user, loading } = useAuth();
+  const catalog = useCatalog();
   const [ids, setIds] = useState<string[]>([]);
 
   useEffect(() => {
@@ -68,11 +70,11 @@ export function WishlistProvider({ children }: { children: ReactNode }) {
     };
 
     const items = ids
-      .map((id) => PRODUCTS.find((product) => product.id === id))
+      .map((id) => catalog.find((product) => product.id === id))
       .filter((product): product is Product => Boolean(product));
 
     return { ids, items, has, toggle, remove };
-  }, [ids, user]);
+  }, [ids, user, catalog]);
 
   return <WishlistContext.Provider value={value}>{children}</WishlistContext.Provider>;
 }

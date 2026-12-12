@@ -5,6 +5,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { createPortal } from "react-dom";
 
 type ToastKind = "success" | "error" | "info";
 
@@ -34,22 +35,28 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   return (
     <ToastContext.Provider value={{ toast }}>
       {children}
-      <div className="pointer-events-none fixed top-4 right-4 z-[80] flex w-[min(92vw,360px)] flex-col gap-2">
-        {toasts.map((t) => (
-          <div
-            key={t.id}
-            className={`pointer-events-auto rounded-xl border px-4 py-3 text-sm font-medium shadow-lg ${
-              t.kind === "error"
-                ? "border-danger/30 bg-danger/15 text-danger"
-                : t.kind === "info"
-                  ? "border-border bg-surface text-ink"
-                  : "border-secondary bg-surface text-primary"
-            }`}
-          >
-            {t.message}
-          </div>
-        ))}
-      </div>
+      {createPortal(
+        <div className="pointer-events-none fixed top-16 right-0 left-0 z-[80] flex flex-col items-center gap-2 px-4">
+          {toasts.map((t) => (
+            <div
+              key={t.id}
+              className={`pointer-events-auto flex max-w-[min(92vw,28rem)] animate-[fadeSlide_0.35s_ease-out] items-center gap-2.5 rounded-full px-4 py-2.5 shadow-[0_14px_34px_rgba(36,20,51,0.22)] ${
+                t.kind === "error" ? "bg-[#3a1824] text-[#ffd4cc]" : "bg-footer text-white"
+              }`}
+            >
+              <span
+                className={`h-1.5 w-1.5 shrink-0 rounded-full ${
+                  t.kind === "error" ? "bg-accent" : "bg-gold"
+                }`}
+              />
+              <p className="font-display text-[13px] leading-snug font-medium tracking-tight">
+                {t.message}
+              </p>
+            </div>
+          ))}
+        </div>,
+        document.body,
+      )}
     </ToastContext.Provider>
   );
 }

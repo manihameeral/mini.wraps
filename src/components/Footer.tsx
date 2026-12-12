@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { CATEGORIES } from "../data/products";
+import { saveSubscriber } from "../lib/subscribers";
 
 const INSTAGRAM = "https://www.instagram.com/mini.wraps/";
 
@@ -20,28 +21,87 @@ const POLICY_LINKS = [
 const linkCls =
   "inline-block text-sm text-white/65 transition duration-200 hover:translate-x-0.5 hover:text-white";
 
-export function Footer() {
+export function StayInTheKnow({ centered = false }: { centered?: boolean }) {
   const [email, setEmail] = useState("");
   const [done, setDone] = useState(false);
 
-  function subscribe(e: FormEvent) {
+  async function subscribe(e: FormEvent) {
     e.preventDefault();
-    if (!email.trim()) return;
-    // TODO: send `email` to your server here. For now it is not saved anywhere.
+    if (!saveSubscriber(email)) return;
+    const address = email.trim();
+    try {
+      await fetch("/api/subscribe", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: address }),
+      });
+    } catch {
+      // The address is still kept on this device if the request cannot be sent.
+    }
     setDone(true);
     setEmail("");
   }
 
   return (
-    <footer className="mt-0 bg-[#1b0f2e] pb-24 font-display text-white md:mt-12 md:pb-6">
+    <div className={centered ? "mx-auto max-w-md text-center" : undefined}>
+      <p className="text-sm text-white/70">Stay in the know</p>
+      <h3 className={`mt-1 text-2xl leading-tight font-semibold ${centered ? "" : "max-w-sm"}`}>
+        To receive exclusive offers
+      </h3>
+      <p className={`mt-2 text-[13px] text-white/60 ${centered ? "" : "max-w-sm"}`}>
+        Be the first to know about new collections and exclusive offers.
+      </p>
+
+      {done ? (
+        <p className="mt-4 text-sm font-semibold">Thank you for subscribing.</p>
+      ) : (
+        <form
+          onSubmit={subscribe}
+          className={`mt-4 flex max-w-md flex-col gap-2 rounded-3xl border border-white/25 p-1 transition focus-within:border-white/60 min-[420px]:flex-row min-[420px]:items-center min-[420px]:rounded-full ${centered ? "mx-auto" : ""}`}
+        >
+          <input
+            type="email"
+            required
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            placeholder="Enter your email"
+            className="min-w-0 w-full flex-1 bg-transparent px-4 py-2.5 text-sm text-white outline-none placeholder:text-white/45 min-[420px]:py-0"
+          />
+          <button
+            type="submit"
+            className="rounded-full bg-accent px-5 py-2.5 text-sm font-semibold text-white transition hover:brightness-110 min-[420px]:py-2"
+          >
+            Subscribe
+          </button>
+        </form>
+      )}
+    </div>
+  );
+}
+
+export function Footer({ onBrand }: { onBrand?: () => void }) {
+  const brand = (
+    <>
+      <img src="/images/logo.png" alt="" className="h-9 w-9 rounded-lg object-cover" />
+      <span className="text-3xl font-bold tracking-tight">mini.wraps</span>
+    </>
+  );
+
+  return (
+    <footer className="mt-0 bg-footer pb-24 font-display text-white md:mt-12 md:pb-6">
       <div className="mx-auto max-w-7xl px-5 pt-9 sm:px-8 lg:px-12">
         <div className="grid gap-9 lg:grid-cols-[1.25fr_1fr] lg:gap-16">
           {/* left: brand, shop, help */}
           <div>
-            <Link to="/" className="inline-flex items-center gap-2.5">
-              <img src="/images/logo.png" alt="" className="h-9 w-9 rounded-lg object-cover" />
-              <span className="text-3xl font-bold tracking-tight">mini.wraps</span>
-            </Link>
+            {onBrand ? (
+              <button type="button" onClick={onBrand} className="inline-flex items-center gap-2.5 text-left">
+                {brand}
+              </button>
+            ) : (
+              <Link to="/" className="inline-flex items-center gap-2.5">
+                {brand}
+              </Link>
+            )}
 
             <div className="mt-6 grid grid-cols-2 gap-6 sm:max-w-lg sm:grid-cols-[1.5fr_1fr]">
               <nav aria-label="Shop">
@@ -110,37 +170,9 @@ export function Footer() {
                 <span className="text-sm font-medium text-white/85">mini.wraps</span>
               </a>
             </div>
-            <p className="mt-6 text-sm text-white/70 lg:mt-5">Stay in the know</p>
-            <h3 className="mt-1 max-w-sm text-2xl leading-tight font-semibold">
-              To receive exclusive offers
-            </h3>
-            <p className="mt-2 max-w-sm text-[13px] text-white/60">
-              Be the first to know about new collections and exclusive offers.
-            </p>
-
-            {done ? (
-              <p className="mt-4 text-sm font-semibold">Thank you for subscribing.</p>
-            ) : (
-              <form
-                onSubmit={subscribe}
-                className="mt-4 flex max-w-md items-center rounded-full border border-white/25 p-1 transition focus-within:border-white/60"
-              >
-                <input
-                  type="email"
-                  required
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="Enter your email"
-                  className="min-w-0 flex-1 bg-transparent px-4 text-sm text-white outline-none placeholder:text-white/45"
-                />
-                <button
-                  type="submit"
-                  className="rounded-full bg-accent px-5 py-2 text-sm font-semibold text-white transition hover:brightness-110"
-                >
-                  Subscribe
-                </button>
-              </form>
-            )}
+            <div className="mt-6 lg:mt-5">
+              <StayInTheKnow />
+            </div>
           </div>
         </div>
 
