@@ -1,4 +1,4 @@
-import { PRODUCTS, type Product } from "../../data/products";
+import { PRODUCTS, type Product } from "../../data/products.js";
 import type {
   AIRecommendation,
   Budget,
@@ -8,7 +8,7 @@ import type {
   QuizAnswers,
   Recipient,
   SuggestedGift,
-} from "../../types/ai";
+} from "../../types/ai.js";
 
 const BUDGET_MAX: Record<Budget, number> = {
   "Rs 1000": 1600,
