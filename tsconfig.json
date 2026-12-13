@@ -1,12 +1,4 @@
 {
-  "compilerOptions": {
-    "module": "ESNext",
-    "moduleResolution": "Bundler",
-    "target": "ES2022",
-    "strict": true,
-    "skipLibCheck": true,
-    "esModuleInterop": true
-  },
   "files": [],
   "references": [
     { "path": "./tsconfig.app.json" },
