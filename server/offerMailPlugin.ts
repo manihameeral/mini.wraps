@@ -1,5 +1,5 @@
 import type { Plugin } from "vite";
-import { addSubscriber, announceNewOffers } from "./offerMail.ts";
+import { addSubscriber, announceNewOffers } from "./offerMail.js";
 
 function readJsonBody(req: NodeJS.ReadableStream): Promise<{ email?: string }> {
   return new Promise((resolve, reject) => {

@@ -1,4 +1,4 @@
-import type { DetailGroup } from "../lib/groupDetails.ts";
+import type { DetailGroup } from "../lib/groupDetails.js";
 export type Category =
   | "Gift Boxes"
   | "Baskets"

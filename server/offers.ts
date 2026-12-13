@@ -1,7 +1,7 @@
 import { DatabaseSync } from "node:sqlite";
-import { COUPONS, type Coupon } from "../src/data/coupons.ts";
-import { DEALS, type Deal, type DealStep } from "../src/data/deals.ts";
-import { getDb } from "./db.ts";
+import { COUPONS, type Coupon } from "../src/data/coupons.js";
+import { DEALS, type Deal, type DealStep } from "../src/data/deals.js";
+import { getDb } from "./db.js";
 
 export type StoredCoupon = Coupon & { active: boolean };
 

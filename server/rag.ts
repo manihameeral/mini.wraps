@@ -1,5 +1,5 @@
-import { retrieveGifts, type GiftPassage } from "../src/lib/ai/getRecommendation.ts";
-import type { QuizAnswers } from "../src/types/ai.ts";
+import { retrieveGifts, type GiftPassage } from "../src/lib/ai/getRecommendation.js";
+import type { QuizAnswers } from "../src/types/ai.js";
 
 const EMBED_MODEL = "gemini-embedding-001";
 const documentVectors = new Map<string, number[]>();

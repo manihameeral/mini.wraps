@@ -1,7 +1,7 @@
 import type { Plugin } from "vite";
-import type { QuizAnswers } from "../src/types/ai.ts";
-import { askGemini } from "./askGemini.ts";
-import { retrieveForWrapWise } from "./rag.ts";
+import type { QuizAnswers } from "../src/types/ai.js";
+import { askGemini } from "./askGemini.js";
+import { retrieveForWrapWise } from "./rag.js";
 
 function readJsonBody(req: NodeJS.ReadableStream): Promise<QuizAnswers> {
   return new Promise((resolve, reject) => {

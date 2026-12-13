@@ -21,10 +21,10 @@ import {
   createProduct,
   userForToken,
   type StoredOrderItem,
-} from "./db.ts";
-import { answerShop } from "./assistant.ts";
-import { writeForecastInsights } from "./forecastInsights.ts";
-import { deleteCoupon, deleteDeal, listAdminDeals, listCoupons, listVisibleDeals, lookupCoupon, saveCoupon, saveDeal, setDealArchived, type DealDraft } from "./offers.ts";
+} from "./db.js";
+import { answerShop } from "./assistant.js";
+import { writeForecastInsights } from "./forecastInsights.js";
+import { deleteCoupon, deleteDeal, listAdminDeals, listCoupons, listVisibleDeals, lookupCoupon, saveCoupon, saveDeal, setDealArchived, type DealDraft } from "./offers.js";
 
 export type ShopRequest = {
   method?: string;

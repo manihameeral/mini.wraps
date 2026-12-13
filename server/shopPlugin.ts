@@ -1,5 +1,5 @@
 import type { Plugin } from "vite";
-import { handleShop } from "./shop.ts";
+import { handleShop } from "./shop.js";
 
 function readBody(req: NodeJS.ReadableStream): Promise<Record<string, unknown>> {
   return new Promise((resolve, reject) => {

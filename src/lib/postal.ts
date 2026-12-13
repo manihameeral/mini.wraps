@@ -1,4 +1,4 @@
-import { postCodeCity, postPlaces } from "../data/pakistanPost.ts";
+import { postCodeCity, postPlaces } from "../data/pakistanPost.js";
 
 function norm(value: string) {
   return value

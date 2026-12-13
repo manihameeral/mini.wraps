@@ -1,4 +1,4 @@
-import { PRODUCTS, type Product } from "../../data/products.ts";
+import { PRODUCTS, type Product } from "../../data/products.js";
 import type {
   AIRecommendation,
   Budget,

@@ -1,4 +1,4 @@
-import { handleShop } from "../server/shop.ts";
+import { handleShop } from "../server/shop.js";
 
 type HeaderValue = string | string[] | undefined;
 

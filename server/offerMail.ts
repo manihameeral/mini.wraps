@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { listVisibleDeals } from "./offers.ts";
+import { listVisibleDeals } from "./offers.js";
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const FILE = path.join(process.cwd(), "data", "offer-mail.json");

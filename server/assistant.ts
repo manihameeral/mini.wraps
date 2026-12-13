@@ -1,9 +1,9 @@
-import { PAYMENT_ACCOUNTS } from "../src/data/paymentAccounts.ts";
-import { CATEGORIES, FREE_SHIPPING_FROM, SHIPPING, type Category } from "../src/data/products.ts";
-import { formatRs } from "../src/lib/cn.ts";
-import { postalNotes } from "../src/lib/postal.ts";
-import { listOrdersForUser, listProducts, userForToken, type CatalogProduct, type StoredOrder } from "./db.ts";
-import { listVisibleDeals } from "./offers.ts";
+import { PAYMENT_ACCOUNTS } from "../src/data/paymentAccounts.js";
+import { CATEGORIES, FREE_SHIPPING_FROM, SHIPPING, type Category } from "../src/data/products.js";
+import { formatRs } from "../src/lib/cn.js";
+import { postalNotes } from "../src/lib/postal.js";
+import { listOrdersForUser, listProducts, userForToken, type CatalogProduct, type StoredOrder } from "./db.js";
+import { listVisibleDeals } from "./offers.js";
 
 const MODELS = ["gemini-2.5-flash", "gemini-2.0-flash", "gemini-1.5-flash"];
 const CANCEL_WINDOW_MS = 24 * 60 * 60 * 1000;

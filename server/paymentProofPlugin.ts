@@ -1,5 +1,5 @@
 import type { Plugin } from "vite";
-import { receivePaymentProof, type PaymentProofBody } from "./paymentProof.ts";
+import { receivePaymentProof, type PaymentProofBody } from "./paymentProof.js";
 
 function readBody(req: NodeJS.ReadableStream): Promise<PaymentProofBody> {
   return new Promise((resolve, reject) => {

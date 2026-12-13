@@ -2,10 +2,10 @@ import { randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { couponAmount } from "../src/data/coupons.ts";
-import { postalCodeError } from "../src/lib/postal.ts";
-import { CATEGORIES, PRODUCTS, shippingFor, type Product } from "../src/data/products.ts";
-import { lookupCoupon, seedOffers } from "./offers.ts";
+import { couponAmount } from "../src/data/coupons.js";
+import { postalCodeError } from "../src/lib/postal.js";
+import { CATEGORIES, PRODUCTS, shippingFor, type Product } from "../src/data/products.js";
+import { lookupCoupon, seedOffers } from "./offers.js";
 
 const DEFAULT_STOCK = 10;
 

@@ -1,4 +1,4 @@
-import { addSubscriber } from "../server/offerMail.ts";
+import { addSubscriber } from "../server/offerMail.js";
 
 export default function handler(
   req: { method?: string; body?: { email?: string } },

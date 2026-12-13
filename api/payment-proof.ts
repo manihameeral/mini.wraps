@@ -1,4 +1,4 @@
-import { receivePaymentProof, type PaymentProofBody } from "../server/paymentProof.ts";
+import { receivePaymentProof, type PaymentProofBody } from "../server/paymentProof.js";
 
 export default async function handler(
   req: { method?: string; body?: PaymentProofBody },
