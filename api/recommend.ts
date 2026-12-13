@@ -1,6 +1,6 @@
-import type { QuizAnswers } from "../src/types/ai";
-import { askGemini } from "../server/askGemini";
-import { retrieveForWrapWise } from "../server/rag";
+import type { QuizAnswers } from "../src/types/ai.ts";
+import { askGemini } from "../server/askGemini.ts";
+import { retrieveForWrapWise } from "../server/rag.ts";
 
 function isQuizAnswers(value: unknown): value is QuizAnswers {
   if (!value || typeof value !== "object") return false;

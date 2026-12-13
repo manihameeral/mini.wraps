@@ -1,4 +1,4 @@
-import { announceNewOffers } from "../../server/offerMail";
+import { announceNewOffers } from "../../server/offerMail.ts";
 
 export default async function handler(
   req: { method?: string },

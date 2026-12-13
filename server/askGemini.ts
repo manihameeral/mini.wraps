@@ -1,5 +1,5 @@
 import { why, type GiftPassage } from "../src/lib/ai/getRecommendation.ts";
-import type { QuizAnswers } from "../src/types/ai.js";
+import type { QuizAnswers } from "../src/types/ai.ts";
 
 const MODELS = ["gemini-2.5-flash", "gemini-2.0-flash", "gemini-1.5-flash"];
 
