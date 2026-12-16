@@ -55,7 +55,7 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
 function itemNote(item: CartItem) {
   const details = item.customDetails;
   if (!details) return "Gift";
-  const note = [details.flowers, details.chocolates, details.wrapping, details.ribbon, details.addons]
+  const note = [details.flowers, details.chocolates, details.wrapping, details.ribbon, details.addons, details.printNote]
     .filter((value) => value && value !== "Not specified" && value !== "None")
     .join(", ");
   return note || "Custom gift";

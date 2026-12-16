@@ -15,6 +15,7 @@ export interface OrderItem {
     ribbon?: string;
     message?: string;
     addons?: string;
+    printNote?: string;
     photos?: string[];
   };
 }

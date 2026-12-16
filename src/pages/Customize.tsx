@@ -1,12 +1,14 @@
-import { useRef, useState } from "react";
-import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
-import { ArrowLeft, Check, Circle, Gift, ImagePlus, Info, Pencil, Plus, ShoppingBag, Star, Sun, Trash2 } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
+import { ArrowLeft, Check, Circle, Gift, ImagePlus, Pencil, Plus, ShoppingBag, Star, Sun, Trash2 } from "lucide-react";
 import { PrintPhotos } from "../components/PrintPhotos";
+import { useAuth } from "../context/AuthContext";
 import { useCart } from "../context/CartContext";
 import { useToast } from "../context/ToastContext";
+import { shopFetch } from "../lib/shopApi";
 import { cn, formatRs } from "../lib/cn";
 import { readReturnTo } from "../lib/returnTo";
-import { compressImage, MAX_PRINT_PHOTOS } from "../lib/compressImage";
+import { compressImage } from "../lib/compressImage";
 
 interface PricedOption {
   name: string;
@@ -27,35 +29,51 @@ interface CustomExtra {
 
 const FLOWER_OPTIONS: PricedOption[] = [
   { name: "Red Roses", price: 800 },
-  { name: "White Lilies", price: 700 },
-  { name: "Sunflowers", price: 600 },
+  { name: "White Flowers", price: 700 },
   { name: "Mixed Flowers", price: 650 },
-  { name: "White Orchids", price: 900 },
-  { name: "Tulips", price: 750 },
 ];
-const CHOCOLATE_OPTIONS: PricedOption[] = [
+const SINGLE_CHOCOLATES: PricedOption[] = [
   { name: "Snickers", price: 250 },
   { name: "KitKat", price: 200 },
-  { name: "Dairy Milk", price: 300 },
-  { name: "Dates & Nuts", price: 400 },
-  { name: "M&M Mix", price: 250 },
-  { name: "Dark Chocolate", price: 350 },
+];
+const CHOCOLATE_BRANDS: Array<{ name: string; kinds: string[] }> = [
+  {
+    name: "Cadbury",
+    kinds: ["Dairy Milk", "Bubbly", "Perk", "Oreo", "Roast Almond", "Crackle", "Fruit & Nut"],
+  },
+  {
+    name: "Candyland",
+    kinds: ["Sonnet", "Crown", "Now", "Opus", "Rush", "Cosmo", "Bliss"],
+  },
+];
+const CHOCOLATE_OPTIONS: PricedOption[] = [
+  ...SINGLE_CHOCOLATES,
+  ...CHOCOLATE_BRANDS.flatMap((brand) =>
+    brand.kinds.map((kind) => ({ name: `${brand.name} ${kind}`, price: 250 })),
+  ),
 ];
 const RIBBON_OPTIONS: PricedOption[] = [
-  { name: "Gold Ribbon", price: 150 },
-  { name: "Ivory Ribbon", price: 120 },
-  { name: "Black Ribbon", price: 120 },
-  { name: "Lilac Ribbon", price: 150 },
-  { name: "Blue Twine", price: 100 },
-  { name: "Rose Gold Ribbon", price: 180 },
+  { name: "Gold", price: 150 },
+  { name: "Black", price: 120 },
+  { name: "Lilac", price: 150 },
+  { name: "Maroon", price: 150 },
+  { name: "White", price: 120 },
+  { name: "Dark Purple", price: 150 },
+];
+const WRAPPING_OPTIONS: PricedOption[] = [
+  { name: "Black", price: 200 },
+  { name: "White", price: 200 },
+  { name: "Peach", price: 200 },
+  { name: "Pink", price: 200 },
+  { name: "Purple", price: 200 },
+  { name: "Gold", price: 200 },
 ];
 const ADDON_OPTIONS: PricedAddon[] = [
-  { key: "balloon", label: "Balloon 🎈", price: 150 },
-  { key: "candle", label: "Candle 🕯️", price: 250 },
-  { key: "card", label: "Greeting Card 💌", price: 150 },
-  { key: "fairy_lights", label: "Fairy Lights ✨", price: 400 },
-  { key: "memory_box", label: "Memory Box", price: 800 },
-  { key: "collage", label: "Photo Collage", price: 700 },
+  { key: "balloon", label: "Balloon", price: 150 },
+  { key: "candle", label: "Candle", price: 250 },
+  { key: "card", label: "Greeting Card", price: 150 },
+  { key: "fairy_lights", label: "Fairy Lights", price: 400 },
+  { key: "stickers", label: "Stickers", price: 100 },
 ];
 
 const CUSTOM_PRICE_RULES: Array<{ keywords: string[]; price: number }> = [
@@ -120,8 +138,8 @@ function MultiPicker({
   onToggle: (v: string) => void;
 }) {
   return (
-    <div className="mb-5">
-      <p className="mb-2.5 text-sm font-semibold text-ink">{label}</p>
+    <div className="mb-8">
+      <p className="mb-4 text-[11px] font-medium tracking-[0.18em] text-accent uppercase">{label}</p>
       <div className="flex flex-wrap gap-2">
         {options.map((opt) => {
           const active = selected.includes(opt.name);
@@ -131,15 +149,14 @@ function MultiPicker({
               type="button"
               onClick={() => onToggle(opt.name)}
               className={cn(
-                "flex items-center gap-1.5 rounded-full border-[1.5px] px-3.5 py-2 text-[13px]",
+                "flex items-center gap-1.5 rounded-full border px-3.5 py-2 text-[13px] transition",
                 active
-                  ? "border-primary bg-primary/10 font-semibold text-primary"
-                  : "border-border bg-surface text-ink",
+                  ? "border-accent bg-accent font-semibold text-white"
+                  : "border-border bg-cream text-ink hover:border-accent/40",
               )}
             >
-              {active && <Check size={12} className="text-primary" />}
+              {active && <Check size={12} />}
               {opt.name}
-              <span className={active ? "text-primary/80" : "text-muted"}>{formatRs(opt.price)}</span>
             </button>
           );
         })}
@@ -160,8 +177,110 @@ function toggleValue(prev: string[], value: string) {
   return prev.includes(value) ? prev.filter((v) => v !== value) : [...prev, value];
 }
 
+type CountedItem = { name: string; quantity: number | "" };
+
+function countedFromParam(raw: string | null): CountedItem[] {
+  return fromParam(raw).map((name) => ({ name, quantity: "" }));
+}
+
+function toggleCounted(prev: CountedItem[], name: string): CountedItem[] {
+  return prev.some((item) => item.name === name)
+    ? prev.filter((item) => item.name !== name)
+    : [...prev, { name, quantity: "" }];
+}
+
+function setCountedQuantity(prev: CountedItem[], name: string, raw: string): CountedItem[] {
+  if (!raw) return prev.map((item) => (item.name === name ? { ...item, quantity: "" } : item));
+  const next = Math.min(99, Math.max(1, Math.floor(Number(raw))));
+  return prev.map((item) => (item.name === name ? { ...item, quantity: next } : item));
+}
+
+function countLabel(item: string | CountedItem) {
+  if (typeof item === "string") return item;
+  if (item.quantity === "") return item.name;
+  return `${item.name} × ${item.quantity}`;
+}
+
+function missingCount(items: CountedItem[]) {
+  return items.some((item) => item.quantity === "");
+}
+
+function CountedPicker({
+  label,
+  options,
+  selected,
+  onChange,
+}: {
+  label: string;
+  options: PricedOption[];
+  selected: CountedItem[];
+  onChange: (next: CountedItem[]) => void;
+}) {
+  return (
+    <div className="mb-8">
+      <p className="mb-4 text-[11px] font-medium tracking-[0.18em] text-accent uppercase">{label}</p>
+      <div className="flex flex-wrap gap-2">
+        {options.map((opt) => {
+          const active = selected.some((item) => item.name === opt.name);
+          return (
+            <button
+              key={opt.name}
+              type="button"
+              onClick={() => onChange(toggleCounted(selected, opt.name))}
+              className={cn(
+                "flex items-center gap-1.5 rounded-full border px-3.5 py-2 text-[13px] transition",
+                active
+                  ? "border-accent bg-accent font-semibold text-white"
+                  : "border-border bg-cream text-ink hover:border-accent/40",
+              )}
+            >
+              {active && <Check size={12} />}
+              {opt.name}
+            </button>
+          );
+        })}
+      </div>
+      {selected.length > 0 && (
+        <div className="mt-3 space-y-2">
+          {selected.map((item) => (
+            <div key={item.name} className="flex items-center gap-3 rounded-2xl bg-cream px-3.5 py-2">
+              <span className="min-w-0 flex-1 text-[13px] font-semibold text-ink">{item.name}</span>
+              <label className="flex items-center gap-2 text-[12px] text-muted">
+                How many
+                <input
+                  inputMode="numeric"
+                  aria-label={`How many ${item.name}`}
+                  value={item.quantity}
+                  placeholder=""
+                  onChange={(event) => {
+                    onChange(setCountedQuantity(selected, item.name, event.target.value.replace(/[^\d]/g, "")));
+                  }}
+                  className="w-14 rounded-full border border-border bg-surface px-2 py-1.5 text-center text-sm font-semibold text-ink outline-none focus:border-accent"
+                />
+              </label>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function newExtraId() {
   return `extra-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+}
+
+function readGiftNote() {
+  const note = sessionStorage.getItem("mini.wraps.giftNote") ?? "";
+  if (note) sessionStorage.removeItem("mini.wraps.giftNote");
+  return note;
+}
+
+let savedGiftNote: string | null = null;
+
+function giftNoteOnce() {
+  if (savedGiftNote === null) savedGiftNote = readGiftNote();
+  return savedGiftNote;
 }
 
 export default function CustomizePage() {
@@ -170,13 +289,16 @@ export default function CustomizePage() {
   const [params] = useSearchParams();
   const returnTo = readReturnTo(location.state);
   const { addCustomGift } = useCart();
+  const { user, loading } = useAuth();
   const { toast } = useToast();
 
-  const [flowers, setFlowers] = useState<string[]>(() => fromParam(params.get("flowers")));
-  const [chocolates, setChocolates] = useState<string[]>(() => fromParam(params.get("chocolates")));
+  const [flowers, setFlowers] = useState<CountedItem[]>(() => countedFromParam(params.get("flowers")));
+  const [chocolates, setChocolates] = useState<CountedItem[]>(() => countedFromParam(params.get("chocolates")));
+  const [chocolateBrands, setChocolateBrands] = useState<string[]>([]);
   const [ribbon, setRibbon] = useState<string[]>(() => fromParam(params.get("ribbon")));
-  const [addons, setAddons] = useState<string[]>([]);
-  const [message, setMessage] = useState(params.get("message") ?? "");
+  const [wrapping, setWrapping] = useState<string[]>(() => fromParam(params.get("wrapping")));
+  const [addons, setAddons] = useState<CountedItem[]>([]);
+  const [message, setMessage] = useState(() => params.get("message") || giftNoteOnce());
   const [extras, setExtras] = useState<CustomExtra[]>(() => {
     const listed =
       params
@@ -191,31 +313,62 @@ export default function CustomizePage() {
         price: priceForCustomItem(name),
       }));
     }
-    const wrapping = params.get("wrapping")?.trim();
-    if (!wrapping) return [];
-    return [{ id: newExtraId(), name: wrapping, price: priceForCustomItem(wrapping) }];
+    return [];
   });
   const [customName, setCustomName] = useState("");
   const [photos, setPhotos] = useState<string[]>([]);
+  const [printNote, setPrintNote] = useState("");
   const photoInputRef = useRef<HTMLInputElement>(null);
-  const [showCustomNote, setShowCustomNote] = useState(false);
-  const customNoteSeenRef = useRef(false);
 
-  const selectedAddons = ADDON_OPTIONS.filter((a) => addons.includes(a.key));
   const lineItems = [
     ...extras.map((extra) => ({ group: "Custom", name: extra.name, price: extra.price })),
-    ...flowers.map((name) => ({ group: "Flowers", name, price: priceOf(FLOWER_OPTIONS, name) })),
-    ...chocolates.map((name) => ({
+    ...flowers.map((item) => ({ group: "Flowers", name: countLabel(item), price: priceOf(FLOWER_OPTIONS, item.name) })),
+    ...chocolates.map((item) => ({
       group: "Chocolates",
-      name,
-      price: priceOf(CHOCOLATE_OPTIONS, name),
+      name: countLabel(item),
+      price: priceOf(CHOCOLATE_OPTIONS, item.name),
     })),
     ...ribbon.map((name) => ({ group: "Ribbon", name, price: priceOf(RIBBON_OPTIONS, name) })),
-    ...selectedAddons.map((addon) => ({ group: "Add-Ons", name: addon.label, price: addon.price })),
+    ...wrapping.map((name) => ({ group: "Wrapping", name, price: priceOf(WRAPPING_OPTIONS, name) })),
+    ...addons.map((item) => ({ group: "Add-Ons", name: countLabel(item), price: ADDON_OPTIONS.find((addon) => addon.label === item.name)?.price ?? 0 })),
   ];
-  const total = lineItems.reduce((sum, item) => sum + item.price, 0);
   const hasSelection = lineItems.length > 0;
   const fromAI = params.get("fromAI") === "true";
+  type SavedDraft = {
+    id: string;
+    price: number | null;
+    status: "waiting" | "priced" | "cart";
+    createdAt: string;
+    quoteBy: string;
+    shopNote: string;
+    details: {
+      flowers: Array<string | CountedItem>;
+      chocolates: Array<string | CountedItem>;
+      ribbon: string[];
+      wrapping: string[];
+      addons: Array<string | CountedItem>;
+      extras: string[];
+      message: string;
+      printNote: string;
+      photos: string[];
+    };
+  };
+  const [drafts, setDrafts] = useState<SavedDraft[]>([]);
+  const [savingDraft, setSavingDraft] = useState(false);
+
+  const loadDrafts = async () => {
+    if (!user) {
+      setDrafts([]);
+      return;
+    }
+    const result = await shopFetch("custom-drafts");
+    const list = result?.ok ? result.data.drafts : null;
+    if (Array.isArray(list)) setDrafts((list as SavedDraft[]).filter((draft) => draft.status !== "cart"));
+  };
+
+  useEffect(() => {
+    void loadDrafts();
+  }, [user?.id]);
 
   const goBack = () => {
     const current = window.history.state?.idx;
@@ -245,94 +398,140 @@ export default function CustomizePage() {
       { id: newExtraId(), name, price: priceForCustomItem(name) },
     ]);
     setCustomName("");
-    if (!customNoteSeenRef.current) {
-      customNoteSeenRef.current = true;
-      setShowCustomNote(true);
-    }
   };
 
   const handlePhotos = async (files: FileList | null) => {
     if (!files || files.length === 0) return;
-    const remaining = MAX_PRINT_PHOTOS - photos.length;
-    if (remaining <= 0) {
-      toast(`You can attach up to ${MAX_PRINT_PHOTOS} photos.`);
-      return;
-    }
-    const picked = Array.from(files).slice(0, remaining);
     try {
-      const compressed = await Promise.all(picked.map((file) => compressImage(file)));
+      const compressed = await Promise.all(Array.from(files).map((file) => compressImage(file)));
       setPhotos((prev) => [...prev, ...compressed]);
-      if (files.length > remaining) {
-        toast(`Only ${MAX_PRINT_PHOTOS} photos can be attached. Extra files were skipped.`);
-      }
     } catch {
       toast("One of those photos could not be added. Try another image.");
     }
     if (photoInputRef.current) photoInputRef.current.value = "";
   };
 
-  const handleAddToCart = async () => {
-    if (!hasSelection) {
-      toast("Select at least one item first.");
+  const saveDraft = async () => {
+    if (!user) {
+      navigate("/login", { state: { from: "/customize" } });
       return;
     }
+    if (!hasSelection && !message.trim() && !printNote.trim() && photos.length === 0) {
+      toast("Add at least one thing you want in the gift.");
+      return;
+    }
+    if (missingCount(flowers) || missingCount(chocolates) || missingCount(addons)) {
+      toast("Enter how many of each item you chose.");
+      return;
+    }
+    setSavingDraft(true);
+    const result = await shopFetch("save-custom-draft", {
+      details: {
+        flowers,
+        chocolates,
+        ribbon,
+        wrapping,
+        addons,
+        extras: extras.map((extra) => extra.name),
+        message,
+        printNote,
+        photos,
+      },
+    });
+    setSavingDraft(false);
+    if (!result?.ok) {
+      toast(String(result?.data.error || "Could not save this draft."));
+      return;
+    }
+    toast("Saved. The price will show here within 12 hours.");
+    setFlowers([]);
+    setChocolates([]);
+    setChocolateBrands([]);
+    setRibbon([]);
+    setWrapping([]);
+    setAddons([]);
+    setExtras([]);
+    setMessage("");
+    setPrintNote("");
+    setPhotos([]);
+    await loadDrafts();
+  };
+
+  const addPricedDraft = async (draft: SavedDraft) => {
+    if (!draft.price) return;
+    const details = draft.details;
     try {
       await addCustomGift({
         name: "Custom Gift Hamper",
-        price: total,
+        price: draft.price,
         imageUrl: "",
         customDetails: {
-          flowers: flowers.join(", ") || "Not specified",
-          chocolates: chocolates.join(", ") || "Not specified",
-          wrapping:
-            extras.map((extra) => `${extra.name} (${formatRs(extra.price)})`).join(", ") ||
-            "Not specified",
-          ribbon: ribbon.join(", ") || "Not specified",
-          message,
-          addons: selectedAddons.map((a) => a.label).join(", ") || "None",
-          photos: photos.length > 0 ? photos : undefined,
+          flowers: details.flowers.map(countLabel).join(", ") || "Not specified",
+          chocolates: details.chocolates.map(countLabel).join(", ") || "Not specified",
+          wrapping: [...(details.wrapping ?? []), ...details.extras].join(", ") || "Not specified",
+          ribbon: details.ribbon.join(", ") || "Not specified",
+          message: details.message,
+          addons: details.addons.map(countLabel).join(", ") || "None",
+          printNote: details.printNote,
+          photos: details.photos.length > 0 ? details.photos : undefined,
         },
       });
     } catch {
       toast("Those photos could not be saved. Try fewer photos, then add to cart again.");
       return;
     }
+    const used = await shopFetch("use-custom-draft", { id: draft.id });
+    if (!used?.ok) {
+      toast(String(used?.data.error || "Could not move this draft to your cart."));
+      return;
+    }
+    setDrafts((current) => current.filter((item) => item.id !== draft.id));
     toast("Your custom gift has been added to cart.");
     navigate("/cart");
   };
 
   return (
-    <div className="mx-auto max-w-3xl">
+    <div className="mx-auto max-w-6xl">
       {(returnTo || fromAI) && (
         <button
           type="button"
           onClick={goBack}
-          className="mb-4 inline-flex items-center gap-1.5 text-sm font-medium text-ink"
+          className="mb-6 inline-flex items-center gap-1.5 text-sm font-medium text-ink"
         >
           <ArrowLeft size={18} />
           Back
         </button>
       )}
-      <div className="mb-1.5 flex items-center gap-2.5">
-        <h1 className="text-[26px] font-bold text-ink">Customize</h1>
+      <p className="text-[11px] font-medium tracking-[0.18em] text-accent uppercase">Make it yours</p>
+      <div className="mt-2 flex items-center gap-3">
+        <h1 className="font-display text-[2rem] leading-none font-extrabold tracking-tight text-ink sm:text-5xl">Customize</h1>
         {fromAI && (
-          <span className="rounded-md bg-gold px-2 py-0.5 text-[10px] font-bold text-ink">AI</span>
+          <span className="rounded-full bg-accent px-2.5 py-1 text-[10px] font-semibold tracking-[0.14em] text-white uppercase">WrapWise</span>
         )}
       </div>
-      <p className="mb-4 text-sm text-muted">Build your perfect gift hamper</p>
-      <div className="mb-7 flex items-start gap-2.5 rounded-[14px] border border-primary/20 bg-primary/5 p-3.5">
-        <Info size={16} className="mt-0.5 shrink-0 text-primary" />
-        <p className="text-[13px] leading-5 text-ink">
-          The price of your custom hamper can be changed. It updates as you add or remove items, and
-          the new total is shown at the bottom.
-        </p>
-      </div>
+      <p className="mt-3 max-w-xl text-[15px] leading-6 text-muted">
+        Customize the gift for what they need. The price is set for your account and shows here within 12 hours.
+      </p>
+      <p className="mt-3 max-w-xl text-sm leading-6 text-ink">
+        If an item is not available, we will tell you, and you can replace it with another item before checkout.
+      </p>
 
-      <div className="mb-5">
-        <p className="mb-2.5 text-sm font-semibold text-ink">Custom</p>
+      <div className="mt-8 grid items-start gap-8 lg:grid-cols-[1.15fr_0.85fr]">
+        <div className="rounded-[28px] border border-border bg-surface p-5 sm:p-7">
+          {!loading && !user && (
+            <div className="mb-6 rounded-2xl bg-secondary px-4 py-4 text-sm leading-6 text-ink">
+              <p>You can look through the choices. Sign in before you save a gift, so the price can be sent to your account.</p>
+              <Link to="/login" state={{ from: "/customize" }} className="mt-3 inline-flex rounded-full bg-accent px-4 py-2 text-sm font-semibold text-white">
+                Sign in
+              </Link>
+            </div>
+          )}
+          <fieldset disabled={loading || !user} className="min-w-0 border-0 p-0 disabled:opacity-60">
+      <div className="mb-8">
+        <p className="mb-4 text-[11px] font-medium tracking-[0.18em] text-accent uppercase">Custom</p>
         <div className="flex gap-2">
           <input
-            className="min-w-0 flex-1 rounded-xl border-[1.5px] border-border bg-surface p-3.5 text-sm outline-none focus:border-primary"
+            className="min-w-0 flex-1 rounded-full border border-border bg-cream px-4 py-3 text-sm outline-none focus:border-accent"
             value={customName}
             onChange={(e) => setCustomName(e.target.value)}
             onKeyDown={(e) => {
@@ -346,17 +545,10 @@ export default function CustomizePage() {
           <button
             type="button"
             onClick={handleAddCustom}
-            className="flex shrink-0 flex-col items-center justify-center rounded-xl bg-primary px-4 py-2.5 text-sm font-bold text-white"
+            className="flex shrink-0 items-center justify-center gap-1.5 rounded-full bg-footer px-5 py-3 text-sm font-semibold text-white"
           >
-            <span className="flex items-center gap-1.5">
-              <Plus size={16} />
-              Add
-            </span>
-            {customName.trim() && (
-              <span className="text-[10px] font-semibold text-white/80">
-                {formatRs(priceForCustomItem(customName))}
-              </span>
-            )}
+            <Plus size={16} />
+            Add
           </button>
         </div>
         {extras.length > 0 && (
@@ -364,11 +556,10 @@ export default function CustomizePage() {
             {extras.map((extra) => (
               <div
                 key={extra.id}
-                className="flex items-center gap-2 rounded-xl border border-border bg-surface px-3.5 py-2.5"
+                className="flex items-center gap-2 rounded-2xl bg-cream px-3.5 py-2.5"
               >
-                <Pencil size={14} className="text-gold" />
+                <Pencil size={14} className="text-accent" />
                 <span className="min-w-0 flex-1 text-[13px] font-semibold text-ink">{extra.name}</span>
-                <span className="text-[13px] font-semibold text-primary">{formatRs(extra.price)}</span>
                 <button
                   type="button"
                   onClick={() => setExtras((prev) => prev.filter((item) => item.id !== extra.id))}
@@ -383,17 +574,135 @@ export default function CustomizePage() {
         )}
       </div>
 
-      <MultiPicker
+      <div className="mb-8">
+        <p className="mb-4 text-[11px] font-medium tracking-[0.18em] text-accent uppercase">Chocolates</p>
+        <div className="flex flex-wrap gap-2">
+          {SINGLE_CHOCOLATES.map((opt) => {
+            const active = chocolates.some((item) => item.name === opt.name);
+            return (
+              <button
+                key={opt.name}
+                type="button"
+                onClick={() => setChocolates((prev) => toggleCounted(prev, opt.name))}
+                className={cn(
+                  "flex items-center gap-1.5 rounded-full border px-3.5 py-2 text-[13px] transition",
+                  active
+                    ? "border-accent bg-accent font-semibold text-white"
+                    : "border-border bg-cream text-ink hover:border-accent/40",
+                )}
+              >
+                {active && <Check size={12} />}
+                {opt.name}
+              </button>
+            );
+          })}
+          {CHOCOLATE_BRANDS.map((brand) => {
+            const active = chocolateBrands.includes(brand.name);
+            return (
+              <button
+                key={brand.name}
+                type="button"
+                onClick={() => {
+                  if (active) {
+                    setChocolateBrands((prev) => prev.filter((name) => name !== brand.name));
+                    setChocolates((prev) => prev.filter((item) => !item.name.startsWith(`${brand.name} `)));
+                    return;
+                  }
+                  setChocolateBrands((prev) => [...prev, brand.name]);
+                }}
+                className={cn(
+                  "flex items-center gap-1.5 rounded-full border px-3.5 py-2 text-[13px] transition",
+                  active
+                    ? "border-accent bg-accent font-semibold text-white"
+                    : "border-border bg-cream text-ink hover:border-accent/40",
+                )}
+              >
+                {active && <Check size={12} />}
+                {brand.name}
+              </button>
+            );
+          })}
+        </div>
+        {chocolates.some((item) => SINGLE_CHOCOLATES.some((opt) => opt.name === item.name)) && (
+          <div className="mt-3 space-y-2">
+            {chocolates
+              .filter((item) => SINGLE_CHOCOLATES.some((opt) => opt.name === item.name))
+              .map((item) => (
+                <div key={item.name} className="flex items-center gap-3 rounded-2xl bg-cream px-3.5 py-2">
+                  <span className="min-w-0 flex-1 text-[13px] font-semibold text-ink">{item.name}</span>
+                  <label className="flex items-center gap-2 text-[12px] text-muted">
+                    How many
+                    <input
+                      inputMode="numeric"
+                      aria-label={`How many ${item.name}`}
+                      value={item.quantity}
+                      onChange={(event) => {
+                        setChocolates((prev) => setCountedQuantity(prev, item.name, event.target.value.replace(/[^\d]/g, "")));
+                      }}
+                      className="w-14 rounded-full border border-border bg-surface px-2 py-1.5 text-center text-sm font-semibold text-ink outline-none focus:border-accent"
+                    />
+                  </label>
+                </div>
+              ))}
+          </div>
+        )}
+        {CHOCOLATE_BRANDS.filter((brand) => chocolateBrands.includes(brand.name)).map((brand) => (
+          <div key={brand.name} className="mt-4 rounded-2xl bg-cream/70 p-3">
+            <p className="mb-3 text-[12px] font-semibold text-ink">{brand.name}</p>
+            <div className="flex flex-wrap gap-2">
+              {brand.kinds.map((kind) => {
+                const fullName = `${brand.name} ${kind}`;
+                const active = chocolates.some((item) => item.name === fullName);
+                return (
+                  <button
+                    key={kind}
+                    type="button"
+                    onClick={() => setChocolates((prev) => toggleCounted(prev, fullName))}
+                    className={cn(
+                      "flex items-center gap-1.5 rounded-full border px-3.5 py-2 text-[13px] transition",
+                      active
+                        ? "border-accent bg-accent font-semibold text-white"
+                        : "border-border bg-surface text-ink hover:border-accent/40",
+                    )}
+                  >
+                    {active && <Check size={12} />}
+                    {kind}
+                  </button>
+                );
+              })}
+            </div>
+            {chocolates.some((item) => item.name.startsWith(`${brand.name} `)) && (
+              <div className="mt-3 space-y-2">
+                {chocolates
+                  .filter((item) => item.name.startsWith(`${brand.name} `))
+                  .map((item) => (
+                    <div key={item.name} className="flex items-center gap-3 rounded-2xl bg-surface px-3.5 py-2">
+                      <span className="min-w-0 flex-1 text-[13px] font-semibold text-ink">{item.name.replace(`${brand.name} `, "")}</span>
+                      <label className="flex items-center gap-2 text-[12px] text-muted">
+                        How many
+                        <input
+                          inputMode="numeric"
+                          aria-label={`How many ${item.name}`}
+                          value={item.quantity}
+                          onChange={(event) => {
+                            setChocolates((prev) => setCountedQuantity(prev, item.name, event.target.value.replace(/[^\d]/g, "")));
+                          }}
+                          className="w-14 rounded-full border border-border bg-cream px-2 py-1.5 text-center text-sm font-semibold text-ink outline-none focus:border-accent"
+                        />
+                      </label>
+                    </div>
+                  ))}
+              </div>
+            )}
+          </div>
+        ))}
+      </div>
+
+      <CountedPicker
         label="Flowers"
         options={FLOWER_OPTIONS}
         selected={flowers}
-        onToggle={(v) => setFlowers((prev) => toggleValue(prev, v))}
-      />
-      <MultiPicker
-        label="Chocolates"
-        options={CHOCOLATE_OPTIONS}
-        selected={chocolates}
-        onToggle={(v) => setChocolates((prev) => toggleValue(prev, v))}
+        onChange={setFlowers}
       />
       <MultiPicker
         label="Ribbon"
@@ -401,47 +710,38 @@ export default function CustomizePage() {
         selected={ribbon}
         onToggle={(v) => setRibbon((prev) => toggleValue(prev, v))}
       />
+      <MultiPicker
+        label="Wrapping"
+        options={WRAPPING_OPTIONS}
+        selected={wrapping}
+        onToggle={(v) => setWrapping((prev) => toggleValue(prev, v))}
+      />
+      <CountedPicker
+        label="Add-Ons"
+        options={ADDON_OPTIONS.map((addon) => ({ name: addon.label, price: addon.price }))}
+        selected={addons}
+        onChange={setAddons}
+      />
 
-      <div className="mb-5">
-        <p className="mb-2.5 text-sm font-semibold text-ink">Add-Ons</p>
-        <div className="flex flex-wrap gap-2">
-          {ADDON_OPTIONS.map((addon) => {
-            const active = addons.includes(addon.key);
-            return (
-              <button
-                key={addon.key}
-                type="button"
-                onClick={() => setAddons((prev) => toggleValue(prev, addon.key))}
-                className={cn(
-                  "flex items-center gap-1.5 rounded-full border-[1.5px] px-3.5 py-2 text-[13px]",
-                  active
-                    ? "border-gold bg-gold/20 font-semibold text-ink"
-                    : "border-border bg-surface text-ink",
-                )}
-              >
-                {active && <Check size={12} className="text-gold" />}
-                {addon.label}
-                <span className={active ? "text-ink/70" : "text-muted"}>{formatRs(addon.price)}</span>
-              </button>
-            );
-          })}
-        </div>
-      </div>
-
-      <p className="mb-2.5 text-sm font-semibold text-ink">Personalized Message</p>
+      <p className="mb-4 text-[11px] font-medium tracking-[0.18em] text-accent uppercase">Personalized Message</p>
       <textarea
-        className="mb-7 min-h-20 w-full rounded-xl border-[1.5px] border-border bg-surface p-3.5 text-sm outline-none focus:border-primary"
+        className="mb-8 min-h-32 w-full rounded-[24px] border border-border bg-cream p-4 text-sm leading-6 outline-none focus:border-accent"
         value={message}
         onChange={(e) => setMessage(e.target.value)}
         placeholder="Write a heartfelt message..."
       />
 
-      <div className="mb-7">
-        <p className="mb-1 text-sm font-semibold text-ink">Photos for printing</p>
-        <p className="mb-3 text-[13px] leading-5 text-muted">
-          For memory boxes, collages, Polaroids, or frames. Add up to {MAX_PRINT_PHOTOS} photos
-          in the order they should be printed.
+      <div>
+        <p className="mb-1 text-[11px] font-medium tracking-[0.18em] text-accent uppercase">Photos for printing</p>
+        <p className="mb-4 text-[13px] leading-5 text-muted">
+          For memory boxes, collages, Polaroids, or frames. Add the photos in the order they should be printed.
         </p>
+        <textarea
+          className="mb-4 min-h-24 w-full rounded-[24px] border border-border bg-cream p-4 text-sm leading-6 outline-none focus:border-accent"
+          value={printNote}
+          onChange={(e) => setPrintNote(e.target.value)}
+          placeholder="Design, size, frame, Polaroid, collage, or anything else about how these should be printed..."
+        />
         <input
           ref={photoInputRef}
           type="file"
@@ -458,97 +758,91 @@ export default function CustomizePage() {
         <button
           type="button"
           onClick={() => photoInputRef.current?.click()}
-          disabled={photos.length >= MAX_PRINT_PHOTOS}
-          className="flex items-center gap-2 rounded-xl border-[1.5px] border-dashed border-primary/40 bg-primary/5 px-3.5 py-2.5 text-[13px] font-semibold text-primary disabled:opacity-50"
+          className="flex items-center gap-2 rounded-full border border-dashed border-primary/40 bg-primary/5 px-4 py-2.5 text-[13px] font-semibold text-primary"
         >
           <ImagePlus size={16} />
           {photos.length === 0 ? "Attach photos" : "Add more photos"}
         </button>
       </div>
+          </fieldset>
+        </div>
 
-      <div className="mb-5 rounded-2xl border border-border bg-surface p-4">
-        <h2 className="mb-3.5 text-base font-bold text-ink">Your Custom Gift</h2>
-        {hasSelection || photos.length > 0 ? (
-          <>
+      <aside className="lg:sticky lg:top-24">
+      <div className="rounded-[28px] bg-secondary p-5 sm:p-7">
+        <h2 className="font-display text-2xl font-semibold tracking-tight text-ink">Your request</h2>
+        <p className="mt-3 text-sm leading-6 text-muted">Save this as a draft. The price will show on your account within 12 hours. You can add it to the cart after that.</p>
+        {hasSelection || message.trim() || printNote.trim() || photos.length > 0 ? (
+            <div className="mt-5 space-y-3">
             {lineItems.map((item, index) => (
-              <div key={`${item.group}-${item.name}-${index}`} className="mb-2.5 flex items-start gap-2">
-                {item.group === "Custom" && <Pencil size={14} className="mt-0.5 text-gold" />}
-                {item.group === "Flowers" && <Sun size={14} className="mt-0.5 text-gold" />}
-                {item.group === "Chocolates" && <Gift size={14} className="mt-0.5 text-gold" />}
-                {item.group === "Ribbon" && <Circle size={14} className="mt-0.5 text-gold" />}
-                {item.group === "Add-Ons" && <Star size={14} className="mt-0.5 text-gold" />}
+              <div key={`${item.group}-${item.name}-${index}`} className="flex items-start gap-2">
+                {item.group === "Custom" && <Pencil size={14} className="mt-0.5 text-accent" />}
+                {item.group === "Flowers" && <Sun size={14} className="mt-0.5 text-accent" />}
+                {item.group === "Chocolates" && <Gift size={14} className="mt-0.5 text-accent" />}
+                {item.group === "Ribbon" && <Circle size={14} className="mt-0.5 text-accent" />}
+                {item.group === "Wrapping" && <Circle size={14} className="mt-0.5 text-accent" />}
+                {item.group === "Add-Ons" && <Star size={14} className="mt-0.5 text-accent" />}
                 <span className="w-16 shrink-0 text-[13px] text-muted">{item.group}</span>
                 <span className="min-w-0 flex-1 text-[13px] font-semibold break-words text-ink">{item.name}</span>
-                <span className="shrink-0 text-[13px] font-semibold text-primary">{formatRs(item.price)}</span>
               </div>
             ))}
+            {message.trim() && <p className="text-[13px] leading-5 text-ink">Note: {message}</p>}
+            {printNote.trim() && <p className="text-[13px] leading-5 text-ink">Print: {printNote}</p>}
             {photos.length > 0 && (
-              <div className="mb-2.5 flex items-start gap-2">
-                <ImagePlus size={14} className="mt-0.5 text-gold" />
-                <span className="w-20 text-[13px] text-muted">Photos</span>
-                <span className="flex-1 text-[13px] font-semibold text-ink">
-                  {photos.length} to print, in this order
-                </span>
+              <div className="flex items-start gap-2">
+                <ImagePlus size={14} className="mt-0.5 text-accent" />
+                <span className="text-[13px] font-semibold text-ink">{photos.length} photos to print</span>
               </div>
             )}
-            {hasSelection && (
-              <>
-                <div className="my-3 border-t border-border" />
-                <div className="flex items-center justify-between">
-                  <p className="text-[13px] text-muted">Total</p>
-                  <p className="text-lg font-bold text-primary">{formatRs(total)}</p>
-                </div>
-              </>
-            )}
-          </>
+            </div>
         ) : (
-          <p className="text-sm text-muted">Select items to see their prices here.</p>
+          <p className="mt-4 text-sm leading-6 text-muted">Choose what should be in the gift.</p>
         )}
       </div>
 
       <button
         type="button"
-        onClick={handleAddToCart}
-        disabled={!hasSelection}
-        className="flex w-full items-center justify-center gap-2 rounded-xl bg-accent py-4 text-base font-bold text-white disabled:opacity-50"
+        onClick={() => void saveDraft()}
+        disabled={loading || !user || savingDraft || (!hasSelection && !message.trim() && !printNote.trim() && photos.length === 0)}
+        className="mt-4 flex w-full items-center justify-center gap-2 rounded-full bg-accent py-3.5 text-sm font-semibold text-white shadow-[0_8px_20px_rgba(225,90,58,0.28)] disabled:opacity-50"
       >
         <ShoppingBag size={16} />
-        Add to Cart
+        {loading ? "Save draft" : user ? "Save draft" : "Sign in to save"}
       </button>
+      </aside>
+      </div>
 
-      {showCustomNote && (
-        <div
-          className="fixed inset-0 z-[90] flex items-center justify-center bg-ink/40 p-4"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="custom-note-title"
-        >
-          <div className="w-full max-w-sm rounded-2xl border border-border bg-surface p-5 shadow-lg">
-            <div className="mb-3 flex items-start gap-2.5">
-              <Info size={18} className="mt-0.5 shrink-0 text-primary" />
-              <p id="custom-note-title" className="text-[15px] leading-6 font-medium text-ink">
-                It is better that you contact mini.wraps for better customer service
-              </p>
-            </div>
-            <div className="flex gap-2">
-              <button
-                type="button"
-                onClick={() => setShowCustomNote(false)}
-                className="flex-1 rounded-xl border border-border py-2.5 text-sm font-semibold text-ink"
-              >
-                OK
-              </button>
-              <button
-                type="button"
-                onClick={() => navigate("/contact")}
-                className="flex-1 rounded-xl bg-primary py-2.5 text-sm font-bold text-white"
-              >
-                Contact us
-              </button>
-            </div>
-          </div>
-        </div>
+      {user && drafts.length > 0 && (
+        <section className="mt-10">
+          <h2 className="font-display text-2xl font-semibold tracking-tight text-ink">Your drafts</h2>
+          <ul className="mt-4 grid gap-4">
+            {drafts.map((draft) => {
+              const names = [...draft.details.extras, ...draft.details.flowers.map(countLabel), ...draft.details.chocolates.map(countLabel), ...draft.details.ribbon, ...(draft.details.wrapping ?? []), ...draft.details.addons.map(countLabel)];
+              return (
+                <li key={draft.id} className="rounded-[24px] border border-border bg-surface p-5">
+                  <p className="text-[13px] leading-6 text-ink">{names.join(", ") || "Custom gift"}</p>
+                  {draft.details.message && <p className="mt-2 text-sm leading-6 text-muted">{draft.details.message}</p>}
+                  {draft.details.printNote && <p className="mt-2 text-sm leading-6 text-ink">{draft.details.printNote}</p>}
+                  {draft.shopNote && (
+                    <p className="mt-3 rounded-2xl bg-secondary px-4 py-3 text-sm leading-6 text-ink">From the shop: {draft.shopNote}</p>
+                  )}
+                  {draft.status === "waiting" && (
+                    <p className="mt-3 text-sm font-medium text-primary">Price by {new Date(draft.quoteBy).toLocaleString("en-PK", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}</p>
+                  )}
+                  {draft.status === "priced" && draft.price && (
+                    <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+                      <p className="font-display text-2xl font-semibold text-ink">{formatRs(draft.price)}</p>
+                      <button type="button" onClick={() => void addPricedDraft(draft)} className="rounded-full bg-accent px-5 py-2.5 text-sm font-semibold text-white">
+                        Add to cart
+                      </button>
+                    </div>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        </section>
       )}
+
     </div>
   );
 }

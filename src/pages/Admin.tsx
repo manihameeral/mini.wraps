@@ -9,7 +9,7 @@ import { formatRs } from "../lib/cn";
 import { postalCodeError } from "../lib/postal";
 import { OffersDesk } from "./AdminOffers";
 
-type Section = "overview" | "products" | "orders" | "customers" | "forecast" | "offers";
+type Section = "overview" | "products" | "orders" | "customers" | "forecast" | "offers" | "custom";
 
 type Summary = {
   products: number;
@@ -62,6 +62,7 @@ const GROUPS: Array<{ label: string; items: Array<{ id: Section; label: string; 
     label: "Shop",
     items: [
       { id: "orders", label: "Orders", icon: ClipboardList },
+      { id: "custom", label: "Custom gifts", icon: Gift },
       { id: "products", label: "Products", icon: Package },
       { id: "offers", label: "Offers", icon: Tag },
     ],
@@ -71,6 +72,28 @@ const GROUPS: Array<{ label: string; items: Array<{ id: Section; label: string; 
     items: [{ id: "customers", label: "Customers", icon: Users }],
   },
 ];
+
+type CustomRequest = {
+  id: string;
+  customerName: string;
+  customerEmail: string;
+  details: {
+    flowers: string[] | Array<{ name: string; quantity: number }>;
+    chocolates: string[] | Array<{ name: string; quantity: number }>;
+    ribbon: string[];
+    wrapping?: string[];
+    addons: string[] | Array<{ name: string; quantity: number }>;
+    extras: string[];
+    message: string;
+    printNote: string;
+    photos: string[];
+  };
+  price: number | null;
+  status: "waiting" | "priced" | "cart";
+  createdAt: string;
+  quoteBy: string;
+  shopNote: string;
+};
 
 type ForecastRow = {
   id: string;
@@ -150,6 +173,9 @@ export default function AdminPage() {
   const [products, setProducts] = useState<CatalogProduct[]>([]);
   const [orders, setOrders] = useState<AdminOrder[]>([]);
   const [customers, setCustomers] = useState<Customer[]>([]);
+  const [customRequests, setCustomRequests] = useState<CustomRequest[]>([]);
+  const [quotePrice, setQuotePrice] = useState<Record<string, string>>({});
+  const [quoteNote, setQuoteNote] = useState<Record<string, string>>({});
   const [forecast, setForecast] = useState<Forecast | null>(null);
   const [gate, setGate] = useState("");
   const [query, setQuery] = useState("");
@@ -165,12 +191,13 @@ export default function AdminPage() {
     if (loading || user?.role !== "admin") return;
     let cancelled = false;
     void (async () => {
-      const [desk, catalog, history, people, outlook] = await Promise.all([
+      const [desk, catalog, history, people, outlook, custom] = await Promise.all([
         shopFetch("admin"),
         shopFetch("admin-products"),
         shopFetch("admin-orders"),
         shopFetch("admin-customers"),
         shopFetch("forecast"),
+        shopFetch("admin-custom-drafts"),
       ]);
       if (cancelled) return;
       if (!desk?.ok) {
@@ -184,6 +211,13 @@ export default function AdminPage() {
       if (Array.isArray(placed)) setOrders(placed as AdminOrder[]);
       const accounts = people?.data.customers;
       if (Array.isArray(accounts)) setCustomers(accounts as Customer[]);
+      const requests = custom?.data.drafts;
+      if (Array.isArray(requests)) {
+        const rows = requests as CustomRequest[];
+        setCustomRequests(rows);
+        setQuotePrice(Object.fromEntries(rows.map((row) => [row.id, row.price ? String(row.price) : ""])));
+        setQuoteNote(Object.fromEntries(rows.map((row) => [row.id, row.shopNote || ""])));
+      }
       if (outlook?.ok) setForecast(outlook.data as unknown as Forecast);
     })();
     return () => {
@@ -604,6 +638,74 @@ export default function AdminPage() {
         )}
 
         {section === "forecast" && <ForecastView forecast={forecast} />}
+
+        {section === "custom" && (
+          <section>
+            <h2 className="font-display text-lg font-bold">Custom gifts</h2>
+            <p className="mt-1 text-sm text-muted">Set one selling price for the whole request. The customer sees it on Customize and can then check out.</p>
+            {customRequests.length === 0 ? (
+              <p className="mt-4 text-sm text-muted">No custom requests yet.</p>
+            ) : (
+              <ul className="mt-4 grid gap-4">
+                {customRequests.map((request) => {
+                  const named = (items: Array<string | { name: string; quantity: number }>) =>
+                    items.map((item) => (typeof item === "string" ? item : `${item.name} × ${item.quantity}`));
+                  const names = [...request.details.extras, ...named(request.details.flowers), ...named(request.details.chocolates), ...request.details.ribbon, ...(request.details.wrapping ?? []), ...named(request.details.addons)];
+                  return (
+                    <li key={request.id} className="rounded-2xl border border-border p-4">
+                      <p className="font-medium">{request.customerName}</p>
+                      <p className="text-sm text-muted">{request.customerEmail}</p>
+                      <p className="mt-2 text-sm leading-6">{names.join(", ") || "Custom gift"}</p>
+                      {request.details.message && <p className="mt-2 text-sm leading-6 text-muted">{request.details.message}</p>}
+                      {request.details.printNote && <p className="mt-2 text-sm leading-6 text-ink">Print: {request.details.printNote}</p>}
+                      {request.details.photos.length > 0 && <p className="mt-2 text-sm text-muted">{request.details.photos.length} photos attached</p>}
+                      <p className="mt-2 text-xs text-muted">Asked {when(request.createdAt)} · price by {when(request.quoteBy)} · {request.status}</p>
+                      {request.status === "cart" ? (
+                        <div className="mt-3">
+                          {request.shopNote && <p className="text-sm leading-6 text-ink">{request.shopNote}</p>}
+                          <p className="mt-2 text-sm font-medium">In the customer&apos;s cart{request.price ? ` at ${formatRs(request.price)}` : ""}.</p>
+                        </div>
+                      ) : (
+                        <form
+                          className="mt-3 grid gap-2"
+                          onSubmit={(event) => {
+                            event.preventDefault();
+                            const price = Number(quotePrice[request.id]);
+                            void shopFetch("price-custom-draft", { id: request.id, price, note: quoteNote[request.id] || "" }).then((result) => {
+                              if (!result?.ok) return;
+                              const saved = result.data.draft as CustomRequest | undefined;
+                              if (!saved) return;
+                              setCustomRequests((current) => current.map((row) => (row.id === saved.id ? saved : row)));
+                            });
+                          }}
+                        >
+                          <textarea
+                            value={quoteNote[request.id] || ""}
+                            onChange={(event) => setQuoteNote((current) => ({ ...current, [request.id]: event.target.value }))}
+                            placeholder="If something is unavailable, tell them what can replace it."
+                            className="min-h-20 w-full rounded-2xl border border-border px-4 py-3 text-sm leading-6 outline-none focus:border-accent"
+                          />
+                          <div className="flex flex-wrap items-center gap-2">
+                          <input
+                            inputMode="numeric"
+                            value={quotePrice[request.id] || ""}
+                            onChange={(event) => setQuotePrice((current) => ({ ...current, [request.id]: event.target.value.replace(/[^\d]/g, "") }))}
+                            placeholder="Selling price"
+                            className="w-36 rounded-full border border-border px-4 py-2 text-sm outline-none focus:border-accent"
+                          />
+                          <button type="submit" className="rounded-full bg-accent px-4 py-2 text-sm font-semibold text-white">
+                            {request.status === "priced" ? "Update price" : "Confirm price"}
+                          </button>
+                          </div>
+                        </form>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </section>
+        )}
 
         {section === "customers" && (
           <section>

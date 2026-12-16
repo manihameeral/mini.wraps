@@ -73,24 +73,37 @@ export function AIRecommendationCard({
     onAddedToCart?.();
   };
 
+  const choose = (index: number) => {
+    setPickIndex(index);
+    document.querySelector("article")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
+
   return (
     <article>
       <div className="grid items-start gap-8 md:grid-cols-2">
-        {pick.imageUrl && (
+        {pick.imageUrl ? (
           <img src={pick.imageUrl} alt={pick.giftName} className="aspect-[3/3.5] w-full rounded-3xl object-cover" />
+        ) : (
+          <div className="flex w-full flex-col overflow-hidden rounded-3xl bg-secondary md:aspect-[3/3.5]">
+            <img src="/Pictures/categories/gift box.png" alt="" className="min-h-52 w-full flex-1 object-contain p-8" />
+            <div className="px-8 pb-8">
+              <p className="font-display text-4xl leading-tight font-semibold text-ink">{pick.giftName}</p>
+              {pick.description && <p className="mt-4 max-w-sm text-sm leading-6 text-muted">{pick.description}</p>}
+            </div>
+          </div>
         )}
         <div>
-          <p className="text-[11px] font-medium tracking-[0.16em] text-muted uppercase">Suggested</p>
-          <h2 className="mt-2 font-display text-[32px] leading-tight font-semibold tracking-tight text-ink">{pick.giftName}</h2>
+          <h2 className="font-display text-[32px] leading-tight font-semibold tracking-tight text-ink">{pick.giftName}</h2>
           <p className="mt-3 text-[22px] font-semibold text-primary">{pick.estimatedPrice}</p>
-          <p className="mt-4 max-w-xl text-[15px] leading-6 text-muted">{rec.explanation}</p>
+          <p className="mt-6 text-[11px] font-medium tracking-[0.16em] text-muted uppercase">Why this fits</p>
+          <p className="mt-3 max-w-xl text-[15px] leading-6 text-muted">{pick.reason || rec.explanation}</p>
 
           <p className="mt-6 text-[11px] font-medium tracking-[0.16em] text-muted uppercase">Inside</p>
           <ul className="mt-3 grid gap-2 text-sm text-ink sm:grid-cols-2">
-            {pick.contents.map((item) => (
-              <li key={item} className="flex gap-2">
+            {pick.contents.map((item, index) => (
+              <li key={`${item}-${index}`} className="flex gap-2">
                 <span className="mt-[7px] h-1 w-1 shrink-0 rounded-full bg-accent" />
-                <span>{item}</span>
+                <span>{item.split(" · ")[0]}</span>
               </li>
             ))}
           </ul>
@@ -133,12 +146,14 @@ export function AIRecommendationCard({
                   <button
                     key={`${opt.giftName}-${index}`}
                     type="button"
-                    onClick={() => setPickIndex(index)}
+                    onClick={() => choose(index)}
                     className={`flex items-center justify-between gap-3 rounded-2xl border bg-surface px-4 py-4 text-left text-sm ${
                       pickIndex === index ? "border-accent text-ink" : "border-border text-muted"
                     }`}
                   >
-                    <span className={pickIndex === index ? "font-semibold" : "font-medium"}>{opt.giftName}</span>
+                    <span>
+                    <span className={`block ${pickIndex === index ? "font-semibold" : "font-medium"}`}>{opt.giftName}</span>
+                    </span>
                     <span className="shrink-0 text-accent">{opt.estimatedPrice}</span>
                   </button>
                 ))}

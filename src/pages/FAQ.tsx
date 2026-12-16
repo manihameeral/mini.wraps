@@ -54,11 +54,11 @@ const FAQ_DATA: Section[] = [
     items: [
       {
         q: "What is WrapWise AI?",
-        a: "WrapWise is our smart gifting assistant. Answer a quiz about the recipient, gender, age, region and location, occasion, personality, interest, and budget. WrapWise looks up matching gifts in the shop, then writes the suggestion from those gifts.",
+        a: "WrapWise is our smart gifting assistant. Answer a quiz about the recipient, gender, age, region and location, occasion, personality, interest, and budget. It suggests two gifts from the mini.wraps shop and two original ideas based on the quiz that are not sold in the shop.",
       },
       {
         q: "What is Ask mini.wraps?",
-        a: "Ask mini.wraps is the chat on the shop pages. It answers in English, Urdu, or Roman Urdu, about the website, the catalog, the shop rules, and your own orders. WrapWise is separate: that quiz retrieves shop gifts and writes a suggestion from them.",
+        a: "Ask mini.wraps is the chat on the shop pages. It answers in English, Urdu, or Roman Urdu, about the website, the catalog, the shop rules, and your own orders. WrapWise is separate: that quiz suggests two shop gifts and two original ideas.",
       },
       {
         q: "Is WrapWise AI free to use?",

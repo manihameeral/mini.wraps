@@ -73,6 +73,7 @@ export function OffersDesk() {
   const [couponDraft, setCouponDraft] = useState<CouponDraft | null>(null);
   const [dealDraft, setDealDraft] = useState<DealForm | null>(null);
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
   const [saving, setSaving] = useState(false);
   const [pendingCoupon, setPendingCoupon] = useState("");
   const [pendingDeal, setPendingDeal] = useState("");
@@ -95,6 +96,7 @@ export function OffersDesk() {
     if (!couponDraft) return;
     setSaving(true);
     setError("");
+    setNotice("");
     const result = await shopFetch("save-coupon", {
       code: couponDraft.code,
       percent: Number(couponDraft.percent),
@@ -106,6 +108,7 @@ export function OffersDesk() {
       return;
     }
     const coupon = result.data.coupon as StoredCoupon;
+    if (typeof result.data.mailNote === "string" && result.data.mailNote) setNotice(result.data.mailNote);
     setCoupons((current) => {
       const rest = current.filter((item) => item.code !== coupon.code);
       return [...rest, coupon].sort((a, b) => a.code.localeCompare(b.code));
@@ -128,6 +131,7 @@ export function OffersDesk() {
     if (!dealDraft) return;
     setSaving(true);
     setError("");
+    setNotice("");
     const result = await shopFetch("save-deal", {
       id: dealDraft.id || undefined,
       title: dealDraft.title,
@@ -150,6 +154,7 @@ export function OffersDesk() {
       return;
     }
     const deal = result.data.deal as DeskDeal;
+    if (typeof result.data.mailNote === "string" && result.data.mailNote) setNotice(result.data.mailNote);
     setDeals((current) => {
       const rest = current.filter((item) => item.id !== deal.id);
       return dealDraft.id ? current.map((item) => (item.id === deal.id ? deal : item)) : [deal, ...rest];
@@ -164,6 +169,7 @@ export function OffersDesk() {
       return;
     }
     setDeals((current) => current.map((item) => (item.id === deal.id ? { ...item, visible: !deal.visible } : item)));
+    if (typeof result.data.mailNote === "string" && result.data.mailNote) setNotice(result.data.mailNote);
   };
 
   const removeDeal = async (id: string) => {
@@ -179,11 +185,12 @@ export function OffersDesk() {
 
   return (
     <div className="space-y-12">
+      {notice && <p className="text-sm font-medium text-ink">{notice}</p>}
       <section>
         <div className="flex items-end justify-between gap-4">
           <div>
             <h2 className="font-display text-lg font-bold">Coupon codes</h2>
-            <p className="mt-1 text-sm text-muted">Customers enter a code at checkout. The discount comes off the gifts.</p>
+            <p className="mt-1 text-sm text-muted">Customers enter a code at checkout. Saving an active code emails subscribers.</p>
           </div>
           <button
             type="button"
@@ -291,7 +298,7 @@ export function OffersDesk() {
           <div>
             <h2 className="font-display text-lg font-bold">Deals</h2>
             <p className="mt-1 max-w-xl text-sm leading-6 text-muted">
-              A shown offer appears in the shop. A new one is emailed to subscribers the next time someone opens the shop.
+              A shown offer appears in the shop. Saving a new or updated offer emails subscribers.
             </p>
           </div>
           <button

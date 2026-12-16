@@ -20,11 +20,17 @@ import {
   updateProduct,
   createProduct,
   userForToken,
+  saveCustomDraft,
+  listMyCustomDrafts,
+  listAdminCustomDrafts,
+  priceCustomDraft,
+  useCustomDraft,
   type StoredOrderItem,
 } from "./db.js";
 import { answerShop } from "./assistant.js";
 import { writeForecastInsights } from "./forecastInsights.js";
 import { deleteCoupon, deleteDeal, listAdminDeals, listCoupons, listVisibleDeals, lookupCoupon, saveCoupon, saveDeal, setDealArchived, type DealDraft } from "./offers.js";
+import { emailCoupon, emailDeal } from "./offerMail.js";
 
 export type ShopRequest = {
   method?: string;
@@ -98,6 +104,36 @@ export async function handleShop(request: ShopRequest): Promise<{ status: number
 
   if (method === "GET" && action === "admin-customers") {
     const result = listCustomers(token);
+    if ("error" in result) return { status: result.status, body: { error: result.error } };
+    return { status: 200, body: result };
+  }
+
+  if (method === "GET" && action === "custom-drafts") {
+    const result = listMyCustomDrafts(token);
+    if ("error" in result) return { status: result.status, body: { error: result.error } };
+    return { status: 200, body: result };
+  }
+
+  if (method === "POST" && action === "save-custom-draft") {
+    const result = saveCustomDraft(token, body.details);
+    if ("error" in result) return { status: result.status, body: { error: result.error } };
+    return { status: 200, body: result };
+  }
+
+  if (method === "POST" && action === "use-custom-draft") {
+    const result = useCustomDraft(token, typeof body.id === "string" ? body.id : "");
+    if ("error" in result) return { status: result.status, body: { error: result.error } };
+    return { status: 200, body: result };
+  }
+
+  if (method === "GET" && action === "admin-custom-drafts") {
+    const result = listAdminCustomDrafts(token);
+    if ("error" in result) return { status: result.status, body: { error: result.error } };
+    return { status: 200, body: result };
+  }
+
+  if (method === "POST" && action === "price-custom-draft") {
+    const result = priceCustomDraft(token, typeof body.id === "string" ? body.id : "", Number(body.price), body.note);
     if ("error" in result) return { status: result.status, body: { error: result.error } };
     return { status: 200, body: result };
   }
@@ -224,7 +260,8 @@ export async function handleShop(request: ShopRequest): Promise<{ status: number
       active: body.active !== false,
     });
     if ("error" in result) return { status: 400, body: result };
-    return { status: 200, body: result };
+    const mail = result.announce ? await emailCoupon(result.coupon, result.announce === "updated") : null;
+    return { status: 200, body: { ...result, mailed: Boolean(mail && mail.sent > 0), mailNote: mail?.note ?? "" } };
   }
 
   if (action === "delete-coupon") {
@@ -236,13 +273,33 @@ export async function handleShop(request: ShopRequest): Promise<{ status: number
   if (action === "save-deal") {
     const result = saveDeal(body as DealDraft);
     if ("error" in result) return { status: 400, body: result };
-    return { status: 200, body: result };
+    const mail = result.announce
+      ? await emailDeal(
+          {
+            id: result.deal.id,
+            title: result.deal.title,
+            badge: result.deal.badge,
+            summary: result.deal.summary,
+            price: result.deal.price,
+          },
+          result.announce === "updated",
+        )
+      : null;
+    return { status: 200, body: { ...result, mailed: Boolean(mail && mail.sent > 0), mailNote: mail?.note ?? "" } };
   }
 
   if (action === "archive-deal") {
     const result = setDealArchived(typeof body.id === "string" ? body.id : "", body.archived === true);
     if ("error" in result) return { status: 400, body: result };
-    return { status: 200, body: result };
+    if (!result.visible) return { status: 200, body: { ...result, mailed: false, mailNote: "" } };
+    const deal = listAdminDeals().find((item) => item.id === result.id);
+    const mail = deal
+      ? await emailDeal(
+          { id: deal.id, title: deal.title, badge: deal.badge, summary: deal.summary, price: deal.price },
+          false,
+        )
+      : null;
+    return { status: 200, body: { ...result, mailed: Boolean(mail && mail.sent > 0), mailNote: mail?.note ?? "" } };
   }
 
   if (action === "delete-deal") {
@@ -265,7 +322,7 @@ export async function handleShop(request: ShopRequest): Promise<{ status: number
   }
 
   if (action === "ask") {
-    const result = await answerShop(process.env.GEMINI_API_KEY ?? "", token, body.messages, body.language);
+    const result = await answerShop(process.env.GEMINI_API_KEY ?? "", token, body.messages, body.language, body.purpose);
     if ("error" in result) return { status: 400, body: result };
     return { status: 200, body: result };
   }

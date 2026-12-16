@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { listVisibleDeals } from "./offers.js";
+import { listCoupons, listVisibleDeals } from "./offers.js";
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const FILE = path.join(process.cwd(), "data", "offer-mail.json");
@@ -9,6 +9,14 @@ type Store = {
   seeded: boolean;
   subscribers: string[];
   announced: string[];
+  couponsSeeded: boolean;
+  announcedCoupons: string[];
+};
+
+export type MailResult = {
+  sent: number;
+  mailReady: boolean;
+  note: string;
 };
 
 type DealNote = {
@@ -20,7 +28,7 @@ type DealNote = {
 };
 
 function emptyStore(): Store {
-  return { seeded: false, subscribers: [], announced: [] };
+  return { seeded: false, subscribers: [], announced: [], couponsSeeded: false, announcedCoupons: [] };
 }
 
 function readStore(): Store {
@@ -30,6 +38,8 @@ function readStore(): Store {
       seeded: Boolean(parsed.seeded),
       subscribers: Array.isArray(parsed.subscribers) ? parsed.subscribers.filter((item) => typeof item === "string") : [],
       announced: Array.isArray(parsed.announced) ? parsed.announced.filter((item) => typeof item === "string") : [],
+      couponsSeeded: Boolean(parsed.couponsSeeded),
+      announcedCoupons: Array.isArray(parsed.announcedCoupons) ? parsed.announcedCoupons.filter((item) => typeof item === "string") : [],
     };
   } catch {
     return emptyStore();
@@ -72,10 +82,12 @@ function mailReady() {
   return Boolean(process.env.RESEND_API_KEY && process.env.OFFERS_FROM_EMAIL);
 }
 
-async function sendOffer(to: string, deals: DealNote[]) {
-  const subject =
-    deals.length === 1 ? `New mini.wraps offer: ${deals[0].title}` : `${deals.length} new mini.wraps offers`;
-  const blocks = deals
+function offerFooter() {
+  return `<p>You are receiving this because you subscribed for exclusive offers.</p>`;
+}
+
+function dealBlocks(deals: DealNote[]) {
+  return deals
     .map((deal) => {
       const href = `${siteUrl()}/deal/${encodeURIComponent(deal.id)}`;
       return `<p><strong>${escapeHtml(deal.title)}</strong> · ${escapeHtml(deal.badge)}${
@@ -83,6 +95,9 @@ async function sendOffer(to: string, deals: DealNote[]) {
       }<br/>${escapeHtml(deal.summary)}<br/><a href="${href}">View this offer</a></p>`;
     })
     .join("");
+}
+
+async function sendHtml(to: string, subject: string, html: string) {
   const response = await fetch("https://api.resend.com/emails", {
     method: "POST",
     headers: {
@@ -93,7 +108,7 @@ async function sendOffer(to: string, deals: DealNote[]) {
       from: process.env.OFFERS_FROM_EMAIL,
       to: [to],
       subject,
-      html: `<p>A new offer is ready at mini.wraps.</p>${blocks}<p>You are receiving this because you subscribed for exclusive offers.</p>`,
+      html,
     }),
   });
   if (!response.ok) {
@@ -101,39 +116,144 @@ async function sendOffer(to: string, deals: DealNote[]) {
   }
 }
 
+async function sendToSubscribers(store: Store, subject: string, html: string): Promise<MailResult> {
+  if (store.subscribers.length === 0) {
+    return { sent: 0, mailReady: mailReady(), note: "Saved. There are no subscribers to email yet." };
+  }
+  if (!mailReady()) {
+    return { sent: 0, mailReady: false, note: "Saved. Offer email is not set up, so subscribers were not emailed." };
+  }
+  let sent = 0;
+  let failed = 0;
+  for (const email of store.subscribers) {
+    try {
+      await sendHtml(email, subject, html);
+      sent += 1;
+    } catch {
+      failed += 1;
+    }
+  }
+  if (sent === 0) return { sent: 0, mailReady: true, note: "Saved. The subscriber email did not send." };
+  if (failed > 0) return { sent, mailReady: true, note: `Emailed ${sent} of ${store.subscribers.length} subscribers.` };
+  return { sent, mailReady: true, note: "Subscribers were emailed." };
+}
+
+function couponKey(code: string, off: number) {
+  return `${code}:${Math.round(off * 100)}`;
+}
+
+function rememberCoupon(code: string, off: number) {
+  const store = readStore();
+  const key = couponKey(code, off);
+  store.announcedCoupons = [...store.announcedCoupons.filter((item) => !item.startsWith(`${code}:`)), key];
+  writeStore(store);
+}
+
+function rememberDeal(id: string) {
+  const store = readStore();
+  if (!store.announced.includes(id)) {
+    store.announced.push(id);
+    writeStore(store);
+  }
+}
+
+export async function emailCoupon(coupon: { code: string; off: number }, updated: boolean): Promise<MailResult> {
+  const store = readStore();
+  if (!store.couponsSeeded) {
+    store.couponsSeeded = true;
+    store.announcedCoupons = listCoupons()
+      .filter((item) => item.active)
+      .map((item) => couponKey(item.code, item.off))
+      .filter((key) => key !== couponKey(coupon.code, coupon.off));
+    writeStore(store);
+  }
+  const percent = Math.round(coupon.off * 100);
+  const subject = updated ? `Updated mini.wraps coupon: ${coupon.code}` : `mini.wraps coupon: ${coupon.code}`;
+  const lead = updated
+    ? `The coupon code ${coupon.code} is now ${percent}% off.`
+    : `A coupon code is ready: ${coupon.code} is ${percent}% off.`;
+  const href = `${siteUrl()}/checkout`;
+  const result = await sendToSubscribers(
+    readStore(),
+    subject,
+    `<p>${escapeHtml(lead)} Enter it at checkout.</p><p><a href="${href}">Go to checkout</a></p>${offerFooter()}`,
+  );
+  if (result.sent > 0 && result.note === "Subscribers were emailed.") rememberCoupon(coupon.code, coupon.off);
+  return result;
+}
+
+export async function emailDeal(deal: DealNote, updated: boolean): Promise<MailResult> {
+  const subject = updated ? `Updated mini.wraps offer: ${deal.title}` : `New mini.wraps offer: ${deal.title}`;
+  const lead = updated ? "An offer was updated at mini.wraps." : "A new offer is ready at mini.wraps.";
+  const result = await sendToSubscribers(readStore(), subject, `<p>${lead}</p>${dealBlocks([deal])}${offerFooter()}`);
+  if (result.sent > 0 && result.note === "Subscribers were emailed.") rememberDeal(deal.id);
+  return result;
+}
+
 export async function announceNewOffers() {
   const store = readStore();
   const current = listVisibleDeals();
   const currentIds = current.map((deal) => deal.id);
 
-  if (!store.seeded) {
-    store.seeded = true;
-    store.announced = currentIds;
+  if (!store.seeded || !store.couponsSeeded) {
+    if (!store.seeded) {
+      store.seeded = true;
+      store.announced = currentIds;
+    }
+    if (!store.couponsSeeded) {
+      store.couponsSeeded = true;
+      store.announcedCoupons = listCoupons()
+        .filter((coupon) => coupon.active)
+        .map((coupon) => couponKey(coupon.code, coupon.off));
+    }
     writeStore(store);
     return { sent: 0, deals: 0, mailReady: mailReady() };
   }
 
+  const pendingCoupons = listCoupons().filter(
+    (coupon) => coupon.active && !store.announcedCoupons.includes(couponKey(coupon.code, coupon.off)),
+  );
   const fresh = current.filter((deal) => !store.announced.includes(deal.id));
-  if (fresh.length === 0 || store.subscribers.length === 0) {
+  if ((fresh.length === 0 && pendingCoupons.length === 0) || store.subscribers.length === 0) {
     return { sent: 0, deals: fresh.length, mailReady: mailReady() };
   }
   if (!mailReady()) {
     return { sent: 0, deals: fresh.length, mailReady: false };
   }
 
-  const notes: DealNote[] = fresh.map((deal) => ({
-    id: deal.id,
-    title: deal.title,
-    badge: deal.badge,
-    summary: deal.summary,
-    price: deal.price,
-  }));
-
-  for (const email of store.subscribers) {
-    await sendOffer(email, notes);
+  let sent = 0;
+  if (pendingCoupons.length > 0) {
+    const listed = pendingCoupons.map((coupon) => `${coupon.code} is ${Math.round(coupon.off * 100)}% off`).join(", ");
+    const result = await sendToSubscribers(
+      store,
+      pendingCoupons.length === 1 ? `mini.wraps coupon: ${pendingCoupons[0].code}` : `${pendingCoupons.length} mini.wraps coupon codes`,
+      `<p>${escapeHtml(listed)}. Enter the code at checkout.</p><p><a href="${siteUrl()}/checkout">Go to checkout</a></p>${offerFooter()}`,
+    );
+    if (result.note === "Subscribers were emailed.") {
+      for (const coupon of pendingCoupons) rememberCoupon(coupon.code, coupon.off);
+      sent = result.sent;
+    }
   }
 
-  store.announced = [...new Set([...store.announced, ...fresh.map((deal) => deal.id)])];
-  writeStore(store);
-  return { sent: store.subscribers.length, deals: fresh.length, mailReady: true };
+  if (fresh.length > 0) {
+    const notes: DealNote[] = fresh.map((deal) => ({
+      id: deal.id,
+      title: deal.title,
+      badge: deal.badge,
+      summary: deal.summary,
+      price: deal.price,
+    }));
+    const subject = notes.length === 1 ? `New mini.wraps offer: ${notes[0].title}` : `${notes.length} new mini.wraps offers`;
+    const result = await sendToSubscribers(
+      readStore(),
+      subject,
+      `<p>A new offer is ready at mini.wraps.</p>${dealBlocks(notes)}${offerFooter()}`,
+    );
+    if (result.note === "Subscribers were emailed.") {
+      for (const deal of notes) rememberDeal(deal.id);
+      sent = result.sent;
+    }
+  }
+
+  return { sent, deals: fresh.length, mailReady: true };
 }

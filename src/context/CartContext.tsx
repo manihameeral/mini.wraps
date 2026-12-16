@@ -16,6 +16,7 @@ export interface CartItemCustomDetails {
   ribbon?: string;
   message?: string;
   addons?: string;
+  printNote?: string;
   photos?: string[];
 }
 

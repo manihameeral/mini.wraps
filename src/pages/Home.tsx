@@ -1,4 +1,5 @@
 import { HowItWorks } from "../components/HowItWorks";
+import { WrapWisePlay } from "../components/WrapWisePlay";
 import { getDeal } from "../data/deals";
 import { fetchDeals } from "../lib/deals";
 import { Reviews } from "../components/Reviews";
@@ -28,6 +29,11 @@ const CATEGORY_STYLES: Record<string, { bg: string; shadow: string; image: strin
   "Birthday":      { bg: "#FBA5A5", shadow: "#F2677A", image: "/Pictures/categories/birthday.png" },
 };
 const DEFAULT_STYLE = { bg: "#F1E8FA", shadow: "#F2677A", image: "" };
+const WRAPWISE = [
+  {
+    title: "Not sure what to give?",
+  },
+];
 const FEATURES = [
   {
     icon: Truck,
@@ -79,7 +85,43 @@ export default function HomePage() {
   }, [user?.email]);
   const greeting = hasOrdered ? "Welcome back," : "Welcome,";
  const scrollerRef = useRef<HTMLDivElement>(null);
+const wrapRef = useRef<HTMLDivElement>(null);
 const [active, setActive] = useState(0);
+const [wrapIndex, setWrapIndex] = useState(0);
+
+function showWrap(index: number) {
+  const el = wrapRef.current;
+  if (!el) return;
+  const count = el.children.length;
+  const next = (index + count) % count;
+  const slide = el.children[next] as HTMLElement;
+  el.scrollTo({ left: slide.offsetLeft, behavior: "smooth" });
+}
+
+function onWrapScroll() {
+  const el = wrapRef.current;
+  if (!el || el.clientWidth === 0) return;
+  const slides = [...el.children] as HTMLElement[];
+  const nearest = slides.reduce((best, slide, index) =>
+    Math.abs(slide.offsetLeft - el.scrollLeft) < Math.abs(slides[best].offsetLeft - el.scrollLeft) ? index : best,
+  0);
+  setWrapIndex(nearest);
+}
+
+useEffect(() => {
+  const el = wrapRef.current;
+  if (!el) return;
+  const fit = () => {
+    const width = el.clientWidth;
+    for (const child of el.children) {
+      if (child instanceof HTMLElement) child.style.flexBasis = `${width}px`;
+    }
+  };
+  fit();
+  const observer = new ResizeObserver(fit);
+  observer.observe(el);
+  return () => observer.disconnect();
+}, []);
 
 function goTo(index: number) {
   const el = scrollerRef.current;
@@ -100,48 +142,99 @@ function handleScroll() {
 
   return (
     <div className="pb-0">
-      <section className="grid items-center gap-8 py-6 lg:grid-cols-[1.05fr_0.95fr] lg:py-10">
-        <div>
-          <p className="mb-4 text-sm text-muted">
-            {greeting}
-            {firstName ? <span className="font-medium text-ink"> {firstName}</span> : null}
-          </p>
-          <h1 className="font-display max-w-xl text-[2rem] leading-[1.08] font-extrabold tracking-tight text-ink sm:text-5xl lg:text-[3.35rem]">
-            Surprise them with gifts that make{" "}
-            <span className="relative inline-block">
-              memories
-              <span className="absolute right-0 -bottom-1 left-0 h-[3px] rounded-full bg-accent" />
-            </span>
-            , not just moments.
-          </h1>
-          <p className="mt-5 max-w-md text-[15px] leading-6 text-muted">
-            Explore handmade gift boxes, bouquets, and custom hampers. Every wrap is chosen to make
-            them smile.
-          </p>
-          <div className="mt-7 flex flex-wrap items-center gap-4">
-            <button
-              type="button"
-              onClick={() => navigate("/shop")}
-              className="rounded-full bg-accent px-6 py-3 text-sm font-semibold text-white shadow-[0_8px_20px_rgba(225,90,58,0.28)] transition hover:brightness-110"
-            >
-              Shop Now
-            </button>
-            <button
-              type="button"
-              onClick={() => navigate("/ai")}
-              className="text-sm font-semibold text-ink underline-offset-4 hover:underline"
-            >
-              Find a gift for them
-            </button>
-          </div>
+      <section aria-label="Home" className="py-4 lg:py-10">
+        <div
+          ref={wrapRef}
+          onScroll={onWrapScroll}
+          className="flex w-full min-w-0 snap-x snap-mandatory items-start overflow-x-auto overscroll-x-contain [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        >
+          <article className="grid w-full min-w-0 shrink-0 snap-start items-center gap-4 overflow-hidden lg:grid-cols-[1.05fr_0.95fr] lg:gap-8">
+            <div>
+              <p className="mb-3 text-sm text-muted sm:mb-4">
+                {greeting}
+                {firstName ? <span className="font-medium text-ink"> {firstName}</span> : null}
+              </p>
+              <h1 className="font-display max-w-xl text-[1.7rem] leading-[1.12] font-extrabold tracking-tight text-ink sm:text-5xl lg:text-[3.35rem]">
+                Surprise them with gifts that make{" "}
+                <span className="whitespace-nowrap">
+                  <span className="relative inline-block">
+                    memories
+                    <span className="absolute right-0 -bottom-1 left-0 h-[3px] rounded-full bg-accent" />
+                  </span>
+                  ,
+                </span>{" "}
+                not just moments.
+              </h1>
+              <p className="mt-3 max-w-md text-[15px] leading-6 text-muted sm:mt-5">
+                Explore handmade gift boxes, bouquets, and custom hampers. Every wrap is chosen to make
+                them smile.
+              </p>
+              <div className="mt-4 sm:mt-7">
+                <button
+                  type="button"
+                  onClick={() => navigate("/shop")}
+                  className="rounded-full bg-accent px-6 py-3 text-sm font-semibold text-white shadow-[0_8px_20px_rgba(225,90,58,0.28)] transition hover:brightness-110"
+                >
+                  Shop Now
+                </button>
+              </div>
+            </div>
+            <div className="overflow-hidden rounded-[28px] bg-secondary aspect-[2000/1410] sm:aspect-auto">
+              <img
+                src="/Pictures/Banner.png"
+                alt="A mini.wraps birthday gift box"
+                className="h-full w-full object-cover sm:h-[320px] lg:h-[400px]"
+              />
+            </div>
+          </article>
+          {WRAPWISE.map((slide) => (
+            <article key={slide.title} className="grid w-full min-w-0 shrink-0 snap-start items-center gap-4 overflow-hidden lg:grid-cols-[1.05fr_0.95fr] lg:gap-8">
+              <WrapWisePlay />
+              <div>
+                <p className="text-[11px] font-medium tracking-[0.18em] text-primary uppercase">WrapWise</p>
+                <h2 className="mt-2 font-display max-w-xl text-[1.7rem] leading-[1.12] font-extrabold tracking-tight text-accent sm:mt-3 sm:text-5xl lg:text-[3.35rem]">
+                  Not sure what to{" "}
+                  <span className="whitespace-nowrap">
+                    <span className="relative inline-block">
+                      give
+                      <span className="absolute right-0 -bottom-1 left-0 h-[3px] rounded-full bg-primary" />
+                    </span>
+                    ?
+                  </span>
+                </h2>
+                <p className="mt-3 max-w-md text-[15px] leading-6 text-muted sm:mt-5">
+                  Answer who they are, the occasion, what they like, and your budget. WrapWise turns that into a gift.
+                </p>
+                <Link
+                  to="/ai"
+                  className="mt-4 inline-flex rounded-full bg-footer px-6 py-3 text-sm font-semibold text-white shadow-[0_8px_20px_rgba(45,27,74,0.28)] transition hover:brightness-125 sm:mt-7"
+                >
+                  Try WrapWise
+                </Link>
+              </div>
+            </article>
+          ))}
         </div>
-
-        <div className="overflow-hidden rounded-[28px] bg-secondary">
-          <img
-            src="/Pictures/Banner.png"
-            alt="A mini.wraps birthday gift box"
-            className="h-[280px] w-full object-cover sm:h-[400px] lg:h-[400px]"
-          />
+        <div className="mt-3 flex items-center justify-center gap-1">
+          <button
+            type="button"
+            aria-label="Show the home banner"
+            onClick={() => showWrap(0)}
+            className="grid h-8 w-8 place-items-center"
+          >
+            <span className={`h-2 rounded-full transition ${wrapIndex === 0 ? "w-6 bg-accent" : "w-2 bg-accent/30"}`} />
+          </button>
+          {WRAPWISE.map((slide, index) => (
+            <button
+              key={slide.title}
+              type="button"
+              aria-label={`Show ${slide.title}`}
+              onClick={() => showWrap(index + 1)}
+              className="grid h-8 w-8 place-items-center"
+            >
+              <span className={`h-2 rounded-full transition ${wrapIndex === index + 1 ? "w-6 bg-accent" : "w-2 bg-accent/30"}`} />
+            </button>
+          ))}
         </div>
       </section>
 

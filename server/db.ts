@@ -139,8 +139,23 @@ function openDatabase() {
       status TEXT NOT NULL,
       created_at TEXT NOT NULL
     );
+    CREATE TABLE IF NOT EXISTS custom_drafts (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL,
+      details_json TEXT NOT NULL,
+      price INTEGER,
+      status TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      priced_at TEXT,
+      shop_note TEXT,
+      FOREIGN KEY (user_id) REFERENCES users(id)
+    );
     DROP TABLE IF EXISTS chat_questions;
   `);
+  const draftColumns = db.prepare("PRAGMA table_info(custom_drafts)").all() as Array<{ name: string }>;
+  if (!draftColumns.some((column) => column.name === "shop_note")) {
+    db.exec("ALTER TABLE custom_drafts ADD COLUMN shop_note TEXT");
+  }
   const count = db.prepare("SELECT COUNT(*) AS n FROM products").get() as { n: number };
   if (count.n === 0) {
     const insert = db.prepare(
@@ -1112,4 +1127,208 @@ export function demandForecast(token: string) {
     occasions: share(occasions),
     products: rows,
   };
+}
+
+export type CountedChoice = { name: string; quantity: number };
+
+export type CustomDraftDetails = {
+  flowers: CountedChoice[];
+  chocolates: CountedChoice[];
+  ribbon: string[];
+  wrapping: string[];
+  addons: CountedChoice[];
+  extras: string[];
+  message: string;
+  printNote: string;
+  photos: string[];
+};
+
+export type CustomDraft = {
+  id: string;
+  customerName: string;
+  customerEmail: string;
+  details: CustomDraftDetails;
+  price: number | null;
+  status: "waiting" | "priced" | "cart";
+  createdAt: string;
+  pricedAt: string | null;
+  quoteBy: string;
+  shopNote: string;
+};
+
+function cleanList(value: unknown) {
+  if (!Array.isArray(value)) return [];
+  return value.filter((item): item is string => typeof item === "string" && item.trim().length > 0).map((item) => item.trim().slice(0, 120)).slice(0, 20);
+}
+
+function cleanCounts(value: unknown): CountedChoice[] | "missing" {
+  if (!Array.isArray(value)) return [];
+  const items: CountedChoice[] = [];
+  for (const item of value) {
+    if (typeof item === "string" && item.trim()) {
+      items.push({ name: item.trim().slice(0, 120), quantity: 1 });
+    } else if (item && typeof item === "object") {
+      const record = item as { name?: unknown; quantity?: unknown };
+      const name = typeof record.name === "string" ? record.name.trim().slice(0, 120) : "";
+      if (!name) continue;
+      const quantity = Math.floor(Number(record.quantity));
+      if (!(quantity > 0) || quantity > 99) return "missing";
+      items.push({ name, quantity });
+    }
+    if (items.length >= 20) break;
+  }
+  return items;
+}
+
+function readDraftDetails(value: unknown): CustomDraftDetails | null {
+  if (!value || typeof value !== "object") return null;
+  const record = value as Partial<CustomDraftDetails>;
+  const photos = Array.isArray(record.photos)
+    ? record.photos.filter((item): item is string => typeof item === "string" && item.startsWith("data:image/"))
+    : [];
+  const flowers = cleanCounts(record.flowers);
+  const chocolates = cleanCounts(record.chocolates);
+  const addons = cleanCounts(record.addons);
+  if (flowers === "missing" || chocolates === "missing" || addons === "missing") return null;
+  const details: CustomDraftDetails = {
+    flowers,
+    chocolates,
+    ribbon: cleanList(record.ribbon),
+    wrapping: cleanList(record.wrapping),
+    addons,
+    extras: cleanList(record.extras),
+    message: typeof record.message === "string" ? record.message.trim().slice(0, 4000) : "",
+    printNote: typeof record.printNote === "string" ? record.printNote.trim().slice(0, 2000) : "",
+    photos,
+  };
+  const hasRequest = details.flowers.length + details.chocolates.length + details.ribbon.length + details.wrapping.length + details.addons.length + details.extras.length > 0 || details.message.length > 0 || details.printNote.length > 0 || details.photos.length > 0;
+  return hasRequest ? details : null;
+}
+
+type DraftRow = {
+  id: string;
+  name: string;
+  email: string;
+  details_json: string;
+  price: number | null;
+  status: string;
+  created_at: string;
+  priced_at: string | null;
+  shop_note: string | null;
+};
+
+function publicDraft(row: DraftRow): CustomDraft {
+  const created = new Date(row.created_at);
+  const quoteBy = new Date(created.getTime() + 12 * 60 * 60 * 1000).toISOString();
+  const status = row.status === "priced" || row.status === "cart" ? row.status : "waiting";
+  return {
+    id: row.id,
+    customerName: row.name,
+    customerEmail: row.email,
+    details: JSON.parse(row.details_json) as CustomDraftDetails,
+    price: row.price,
+    status,
+    createdAt: row.created_at,
+    pricedAt: row.priced_at,
+    quoteBy,
+    shopNote: row.shop_note?.trim() || "",
+  };
+}
+
+export function saveCustomDraft(token: string, input: unknown): { draft: CustomDraft } | { error: string; status: number } {
+  const user = userRowForToken(token);
+  if (!user) return { error: "Sign in to save a custom gift.", status: 401 };
+  const details = readDraftDetails(input);
+  if (!details) return { error: "Add at least one thing you want in the gift.", status: 400 };
+  if (JSON.stringify(details).length > 8_000_000) return { error: "Those photos are too large to send together.", status: 400 };
+  const id = `cd-${randomBytes(6).toString("hex")}`;
+  const createdAt = new Date().toISOString();
+  getDb()
+    .prepare(
+      `INSERT INTO custom_drafts (id, user_id, details_json, price, status, created_at, priced_at)
+       VALUES (?, ?, ?, NULL, 'waiting', ?, NULL)`,
+    )
+    .run(id, user.id, JSON.stringify(details), createdAt);
+  const row = getDb()
+    .prepare(
+      `SELECT custom_drafts.*, users.name, users.email
+       FROM custom_drafts JOIN users ON users.id = custom_drafts.user_id
+       WHERE custom_drafts.id = ?`,
+    )
+    .get(id) as DraftRow;
+  return { draft: publicDraft(row) };
+}
+
+export function listMyCustomDrafts(token: string): { drafts: CustomDraft[] } | { error: string; status: number } {
+  const user = userRowForToken(token);
+  if (!user) return { error: "Sign in to see your custom gifts.", status: 401 };
+  const rows = getDb()
+    .prepare(
+      `SELECT custom_drafts.*, users.name, users.email
+       FROM custom_drafts JOIN users ON users.id = custom_drafts.user_id
+       WHERE custom_drafts.user_id = ? AND custom_drafts.status != 'cart'
+       ORDER BY custom_drafts.created_at DESC`,
+    )
+    .all(user.id) as DraftRow[];
+  return { drafts: rows.map(publicDraft) };
+}
+
+export function listAdminCustomDrafts(token: string): { drafts: CustomDraft[] } | { error: string; status: number } {
+  const user = userForToken(token);
+  if (!user) return { error: "Not logged in.", status: 401 };
+  if (user.role !== "admin") return { error: "The shop desk is only for the owner.", status: 403 };
+  const rows = getDb()
+    .prepare(
+      `SELECT custom_drafts.*, users.name, users.email
+       FROM custom_drafts JOIN users ON users.id = custom_drafts.user_id
+       WHERE custom_drafts.status != 'cart'
+       ORDER BY custom_drafts.created_at DESC`,
+    )
+    .all() as DraftRow[];
+  return { drafts: rows.map(publicDraft) };
+}
+
+export function priceCustomDraft(token: string, id: string, price: number, note: unknown): { draft: CustomDraft } | { error: string; status: number } {
+  const user = userForToken(token);
+  if (!user) return { error: "Not logged in.", status: 401 };
+  if (user.role !== "admin") return { error: "The shop desk is only for the owner.", status: 403 };
+  if (!Number.isInteger(price) || price <= 0) return { error: "Enter the selling price in rupees.", status: 400 };
+  const existing = getDb().prepare("SELECT id, status FROM custom_drafts WHERE id = ?").get(id) as { id: string; status: string } | undefined;
+  if (!existing) return { error: "That custom gift was not found.", status: 404 };
+  if (existing.status === "cart") return { error: "This gift is already in the customer's cart.", status: 400 };
+  const shopNote = typeof note === "string" ? note.trim().slice(0, 1000) : "";
+  getDb()
+    .prepare("UPDATE custom_drafts SET price = ?, status = 'priced', priced_at = ?, shop_note = ? WHERE id = ?")
+    .run(price, new Date().toISOString(), shopNote, id);
+  const row = getDb()
+    .prepare(
+      `SELECT custom_drafts.*, users.name, users.email
+       FROM custom_drafts JOIN users ON users.id = custom_drafts.user_id
+       WHERE custom_drafts.id = ?`,
+    )
+    .get(id) as DraftRow;
+  return { draft: publicDraft(row) };
+}
+
+export function useCustomDraft(token: string, id: string): { draft: CustomDraft } | { error: string; status: number } {
+  const user = userRowForToken(token);
+  if (!user) return { error: "Sign in to add this gift.", status: 401 };
+  const row = getDb()
+    .prepare(
+      `SELECT custom_drafts.*, users.name, users.email
+       FROM custom_drafts JOIN users ON users.id = custom_drafts.user_id
+       WHERE custom_drafts.id = ? AND custom_drafts.user_id = ?`,
+    )
+    .get(id, user.id) as DraftRow | undefined;
+  if (!row) return { error: "That custom gift was not found.", status: 404 };
+  if (row.status !== "priced" || !row.price) return { error: "The price is not ready yet.", status: 400 };
+  getDb().prepare("UPDATE custom_drafts SET status = 'cart' WHERE id = ?").run(id);
+  const updated = getDb()
+    .prepare(
+      `SELECT custom_drafts.*, users.name, users.email
+       FROM custom_drafts JOIN users ON users.id = custom_drafts.user_id
+       WHERE custom_drafts.id = ?`,
+    )
+    .get(id) as DraftRow;
+  return { draft: publicDraft(updated) };
 }

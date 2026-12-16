@@ -12,11 +12,11 @@ const SECTIONS = [
   },
   {
     title: "Where it is kept",
-    body: "Your account and orders are stored for mini.wraps on the shop server. Your cart, wishlist, saved delivery details, and theme choice stay in this browser. Clearing this site’s data removes what is kept on that device, not the account or orders already placed. An email address you subscribe with is also sent to mini.wraps so we can send new offers. We use Resend to deliver those emails.",
+    body: "Your account and orders are stored for mini.wraps on the shop server. Your cart, wishlist, saved delivery details, and theme choice stay in this browser. Clearing this site’s data removes what is kept on that device, not the account or orders already placed. An email address you subscribe with is also sent to mini.wraps so we can send coupon codes and offers. We use Resend to deliver those emails.",
   },
   {
     title: "How we use it",
-    body: "We use this information to sign you in, take and show your orders, remember your cart, deliver the gift to the address you gave, and, if you subscribed, email you when a new offer is added. We do not sell your personal information, and we do not use it for third-party advertising.",
+    body: "We use this information to sign you in, take and show your orders, remember your cart, deliver the gift to the address you gave, and, if you subscribed, email you when a coupon code or offer is added or updated. We do not sell your personal information, and we do not use it for third-party advertising.",
   },
   {
     title: "WrapWise",

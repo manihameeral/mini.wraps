@@ -69,7 +69,7 @@ export default function ProfilePage() {
           </span>
           <span
             className={`relative h-7 w-12 shrink-0 rounded-full transition ${
-              theme === "dark" ? "bg-primary" : "bg-ink/15"
+              theme === "dark" ? "bg-[#7b35a8]" : "bg-ink/20"
             }`}
           >
             <span

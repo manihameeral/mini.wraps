@@ -105,19 +105,26 @@ export function listCoupons(): StoredCoupon[] {
   return rows.map((row) => ({ code: row.code, off: row.off, active: row.active === 1 }));
 }
 
-export function saveCoupon(input: { code?: string; percent?: number; active?: boolean }): { coupon: StoredCoupon } | { error: string } {
+export function saveCoupon(input: { code?: string; percent?: number; active?: boolean }): { coupon: StoredCoupon; announce: "new" | "updated" | null } | { error: string } {
   const code = input.code?.trim().toUpperCase() ?? "";
   if (!/^[A-Z0-9]{3,16}$/.test(code)) return { error: "Use 3 to 16 letters or numbers for the code." };
   const percent = Math.round(Number(input.percent));
   if (!Number.isFinite(percent) || percent < 1 || percent > 100) return { error: "Enter a discount from 1 to 100 percent." };
   const active = input.active === false ? 0 : 1;
+  const previous = getDb().prepare("SELECT off, active FROM coupons WHERE code = ?").get(code) as { off: number; active: number } | undefined;
   getDb()
     .prepare(
       `INSERT INTO coupons (code, off, active) VALUES (?, ?, ?)
        ON CONFLICT(code) DO UPDATE SET off = excluded.off, active = excluded.active`,
     )
     .run(code, percent / 100, active);
-  return { coupon: { code, off: percent / 100, active: active === 1 } };
+  const coupon = { code, off: percent / 100, active: active === 1 };
+  let announce: "new" | "updated" | null = null;
+  if (coupon.active) {
+    if (!previous) announce = "new";
+    else if (previous.active !== 1 || previous.off !== coupon.off) announce = "updated";
+  }
+  return { coupon, announce };
 }
 
 export function deleteCoupon(code: string): { ok: true } | { error: string } {
@@ -151,7 +158,24 @@ function stepsFrom(copyFrom: string | undefined, current: DealStep[] | undefined
   return source.steps;
 }
 
-export function saveDeal(input: DealDraft): { deal: Deal & { visible: boolean } } | { error: string } {
+function offerKey(deal: Deal) {
+  return JSON.stringify({
+    title: deal.title,
+    badge: deal.badge,
+    summary: deal.summary,
+    description: deal.description,
+    price: deal.price,
+    oldPrice: deal.oldPrice ?? "",
+    notice: deal.notice ?? "",
+    category: deal.category ?? "",
+    image: deal.images[0] ?? "",
+    includes: deal.includes,
+    terms: deal.terms ?? [],
+    validUntil: deal.validUntil ?? "",
+  });
+}
+
+export function saveDeal(input: DealDraft): { deal: Deal & { visible: boolean }; announce: "new" | "updated" | null } | { error: string } {
   const title = input.title?.trim() ?? "";
   const badge = input.badge?.trim() ?? "";
   const summary = input.summary?.trim() ?? "";
@@ -171,8 +195,8 @@ export function saveDeal(input: DealDraft): { deal: Deal & { visible: boolean } 
 
   const existingId = input.id?.trim() ?? "";
   const existing = existingId
-    ? (getDb().prepare("SELECT id, sort, payload FROM deals WHERE id = ?").get(existingId) as
-        | { id: string; sort: number; payload: string }
+    ? (getDb().prepare("SELECT id, sort, visible, payload FROM deals WHERE id = ?").get(existingId) as
+        | { id: string; sort: number; visible: number; payload: string }
         | undefined)
     : undefined;
   if (existingId && !existing) return { error: "That offer is no longer on the desk." };
@@ -216,7 +240,11 @@ export function saveDeal(input: DealDraft): { deal: Deal & { visible: boolean } 
       .prepare("INSERT INTO deals (id, title, visible, sort, payload) VALUES (?, ?, ?, ?, ?)")
       .run(id, title, visible, sort, JSON.stringify(deal));
   }
-  return { deal: { ...deal, visible: visible === 1 } };
+  const shown = visible === 1;
+  const wasShown = existing?.visible === 1;
+  const changed = !current || offerKey(current) !== offerKey(deal);
+  const announce: "new" | "updated" | null = shown && (!wasShown || changed) ? (wasShown ? "updated" : "new") : null;
+  return { deal: { ...deal, visible: shown }, announce };
 }
 
 export function setDealArchived(id: string, archived: boolean): { id: string; visible: boolean } | { error: string } {

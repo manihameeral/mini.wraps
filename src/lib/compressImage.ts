@@ -1,5 +1,3 @@
-export const MAX_PRINT_PHOTOS = 6;
-
 export function compressImage(file: File, maxSize = 900, quality = 0.72): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();

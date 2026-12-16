@@ -28,6 +28,7 @@ export interface SuggestedGift {
   estimatedPrice: string;
   imageUrl: string;
   contents: string[];
+  reason?: string;
 }
 
 export interface AIRecommendation extends SuggestedGift {

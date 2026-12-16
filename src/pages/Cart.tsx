@@ -8,7 +8,7 @@ import { FREE_SHIPPING_FROM, shippingFor } from "../data/products";
 import { formatRs } from "../lib/cn";
 
 function customSummary(details: CartItemCustomDetails) {
-  return [details.wrapping, details.flowers, details.chocolates, details.ribbon, details.addons]
+  return [details.wrapping, details.flowers, details.chocolates, details.ribbon, details.addons, details.printNote]
     .filter((value) => value && value !== "Not specified" && value !== "None")
     .join(" • ");
 }

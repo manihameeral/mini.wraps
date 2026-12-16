@@ -17,6 +17,13 @@ const BUDGET_MAX: Record<Budget, number> = {
   "Rs 5000+": 10000,
 };
 
+const BUDGET_MIN: Record<Budget, number> = {
+  "Rs 1000": 0,
+  "Rs 2000": 0,
+  "Rs 3000": 0,
+  "Rs 5000+": 5000,
+};
+
 const SKIP_IDS = new Set(["p11", "p12"]);
 
 const GIFT_GENDER: Record<string, Gender[]> = {
@@ -442,10 +449,15 @@ function money(budget: string) {
   return amount ? `Rs ${amount}` : value;
 }
 
-function budgetCap(value: string) {
+export function budgetCap(value: string) {
   if (value in BUDGET_MAX) return BUDGET_MAX[value as Budget];
   const amount = Number(value.replace(/[^0-9]/g, ""));
   return Number.isFinite(amount) && amount > 0 ? amount : 2000;
+}
+
+export function budgetFloor(value: string) {
+  if (value in BUDGET_MIN) return BUDGET_MIN[value as Budget];
+  return 0;
 }
 
 function occasionName(occasion: string) {
@@ -490,10 +502,12 @@ function toSuggested(product: Product): SuggestedGift {
 
 export function catalogForQuiz(answers: QuizAnswers) {
   const maxBudget = budgetCap(answers.budget);
+  const minBudget = budgetFloor(answers.budget);
   return PRODUCTS.filter(
     (product) =>
       !SKIP_IDS.has(product.id) &&
       !product.customizable &&
+      product.price >= minBudget &&
       product.price <= maxBudget &&
       fitsGender(product.id, answers.gender),
   ).map((product) => ({
@@ -510,41 +524,47 @@ export function buildRecommendationFromIds(
   answers: QuizAnswers,
   productIds: string[],
   explanation?: string,
+  ideas: SuggestedGift[] = [],
+  reasons: Map<string, string> = new Map(),
 ): AIRecommendation | null {
   const seen = new Set<string>();
   const picked: Product[] = [];
+  const minBudget = budgetFloor(answers.budget);
+  const maxBudget = budgetCap(answers.budget);
+  const inBudget = (product: Product) => product.price >= minBudget && product.price <= maxBudget;
   for (const id of productIds) {
     const product = PRODUCTS.find((p) => p.id === id);
-    if (!product || SKIP_IDS.has(product.id) || seen.has(product.id)) continue;
+    if (!product || SKIP_IDS.has(product.id) || seen.has(product.id) || !inBudget(product)) continue;
     if (!fitsGender(product.id, answers.gender)) continue;
     seen.add(product.id);
     picked.push(product);
+    if (picked.length >= 2) break;
   }
   if (picked.length === 0) return null;
 
   for (const passage of retrieveGifts(answers, 8)) {
-    if (picked.length >= 3) break;
+    if (picked.length >= 2) break;
     const product = PRODUCTS.find((item) => item.id === passage.id);
-    if (!product || seen.has(product.id)) continue;
+    if (!product || seen.has(product.id) || !inBudget(product)) continue;
     seen.add(product.id);
     picked.push(product);
   }
 
-  const [primary, ...rest] = picked;
+  const outside = ideas.filter((idea) => !idea.productId).slice(0, 2);
+  const suggestions = [...picked.map((product) => ({ ...toSuggested(product), reason: reasons.get(product.id) })), ...outside];
+  const [primary, ...rest] = suggestions;
   return {
     id: `ai-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-    ...toSuggested(primary),
+    ...primary,
     occasionTag: answers.occasion,
-    alternatives: rest.slice(0, 2).map(toSuggested),
-    explanation:
-      explanation?.trim() ||
-      why(answers),
+    alternatives: rest,
+    explanation: explanation?.trim() || why(answers),
   };
 }
 
 function scoreProduct(product: Product, answers: QuizAnswers, maxBudget: number): number {
   const match = GIFT_MATCH[product.id];
-  if (!match || SKIP_IDS.has(product.id) || product.price > maxBudget) return -1;
+  if (!match || SKIP_IDS.has(product.id) || product.price > maxBudget || product.price < budgetFloor(answers.budget)) return -1;
   if (!fitsGender(product.id, answers.gender)) return -1;
 
   let score = 0;
@@ -594,10 +614,16 @@ function queryTokens(answers: QuizAnswers) {
 
 export function retrieveGifts(answers: QuizAnswers, limit = 8): GiftPassage[] {
   const maxBudget = budgetCap(answers.budget);
+  const minBudget = budgetFloor(answers.budget);
   const tokens = queryTokens(answers);
   const interest = answers.interest.toLowerCase();
   const eligible = PRODUCTS.filter(
-    (product) => !product.archived && !SKIP_IDS.has(product.id) && product.price <= maxBudget && fitsGender(product.id, answers.gender),
+    (product) =>
+      !product.archived &&
+      !SKIP_IDS.has(product.id) &&
+      product.price >= minBudget &&
+      product.price <= maxBudget &&
+      fitsGender(product.id, answers.gender),
   );
   const ranked = eligible
     .map((product) => {

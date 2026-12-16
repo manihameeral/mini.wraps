@@ -75,7 +75,7 @@ function giftLine(order: Order) {
 }
 
 function customLine(details: NonNullable<Order["items"][number]["customDetails"]>) {
-  return [details.wrapping, details.flowers, details.chocolates, details.ribbon, details.addons, details.message]
+  return [details.wrapping, details.flowers, details.chocolates, details.ribbon, details.addons, details.message, details.printNote]
     .filter((value) => value && value !== "Not specified" && value !== "None")
     .join(" · ");
 }

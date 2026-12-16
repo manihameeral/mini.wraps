@@ -51,7 +51,7 @@ export default function AIGuidePage() {
         <p className="text-[13px] leading-5 text-ink">
           WrapWise is mini.wraps’ free gifting assistant. It asks about the person, their age,
           where they live, the occasion, their style, their interests, and the budget, then
-          looks up matching gifts in the shop and writes the suggestion from those gifts.
+          suggests two gifts from the shop and two original ideas that are not sold here.
         </p>
       </div>
 
@@ -62,7 +62,7 @@ export default function AIGuidePage() {
         <div className="rounded-2xl border border-border bg-surface p-4 text-[13px] leading-6 text-ink">
           <p className="mb-2">
             Use WrapWise when you know who you are buying for, but you are not sure which gift to
-            pick. It retrieves gifts from the shop that fit your quiz, then explains why they fit.
+            pick. Two suggestions come from the shop. Two are original ideas from the quiz, not from the catalog.
           </p>
           <p>
             It is free. You can customize the idea, add it to your cart, or choose another idea
