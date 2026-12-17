@@ -1,4 +1,4 @@
-import { randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
+import { randomBytes, randomInt, scryptSync, timingSafeEqual } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -6,6 +6,7 @@ import { couponAmount } from "../src/data/coupons.js";
 import { postalCodeError } from "../src/lib/postal.js";
 import { CATEGORIES, PRODUCTS, shippingFor, type Product } from "../src/data/products.js";
 import { lookupCoupon, seedOffers } from "./offers.js";
+import { addSubscriber, canSendMail, isMailbox, sendShopMail } from "./offerMail.js";
 
 const DEFAULT_STOCK = 10;
 
@@ -62,6 +63,7 @@ type UserRow = {
   role: string;
   provider: string;
   avatar_uri: string | null;
+  email_verified?: number | null;
 };
 
 let database: DatabaseSync | undefined;
@@ -94,7 +96,13 @@ function openDatabase() {
       provider TEXT NOT NULL,
       google_sub TEXT,
       avatar_uri TEXT,
+      email_verified INTEGER NOT NULL DEFAULT 1,
       created_at TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS email_codes (
+      email TEXT PRIMARY KEY,
+      code TEXT NOT NULL,
+      expires_at TEXT NOT NULL
     );
     CREATE TABLE IF NOT EXISTS sessions (
       token TEXT PRIMARY KEY,
@@ -152,6 +160,10 @@ function openDatabase() {
     );
     DROP TABLE IF EXISTS chat_questions;
   `);
+  const userColumns = db.prepare("PRAGMA table_info(users)").all() as Array<{ name: string }>;
+  if (!userColumns.some((column) => column.name === "email_verified")) {
+    db.exec("ALTER TABLE users ADD COLUMN email_verified INTEGER NOT NULL DEFAULT 1");
+  }
   const draftColumns = db.prepare("PRAGMA table_info(custom_drafts)").all() as Array<{ name: string }>;
   if (!draftColumns.some((column) => column.name === "shop_note")) {
     db.exec("ALTER TABLE custom_drafts ADD COLUMN shop_note TEXT");
@@ -176,8 +188,43 @@ function openDatabase() {
     }
     db.exec("COMMIT");
   }
+  repairProductNames(db);
   seedOffers(db);
   return db;
+}
+
+const PRODUCT_NAME_FIXES: Record<string, string> = {
+  "Personalized Hijab's Bundle": "Personalized Hijab Bundle",
+  "FLoral Engagement Duo Baskets": "Floral Engagement Duo Baskets",
+  "Premium Chocolate's Bouquet": "Premium Chocolates Bouquet",
+  "Classic Chocolate's & Rose Bouquet": "Classic Chocolates & Rose Bouquet",
+  "Personalised Chocolate's Bouquet": "Personalised Chocolates Bouquet",
+  "Chocolate's Bouquet": "Chocolates Bouquet",
+  "Custom Wedding Favour's": "Custom Wedding Favours",
+};
+
+function repairProductNames(db: DatabaseSync) {
+  const rows = db.prepare("SELECT id, name, payload FROM products").all() as Array<{
+    id: string;
+    name: string;
+    payload: string;
+  }>;
+  const update = db.prepare("UPDATE products SET name = ?, payload = ? WHERE id = ?");
+  for (const row of rows) {
+    let payload: Product;
+    try {
+      payload = JSON.parse(row.payload) as Product;
+    } catch {
+      continue;
+    }
+    const trimmed = row.name.trim();
+    const name = PRODUCT_NAME_FIXES[trimmed] ?? PRODUCT_NAME_FIXES[row.name] ?? trimmed;
+    const archiveStub = row.id === "bk12" && !String(payload.description ?? "").trim();
+    if (name === row.name && !archiveStub) continue;
+    payload.name = name;
+    if (archiveStub) payload.archived = true;
+    update.run(name, JSON.stringify(payload), row.id);
+  }
 }
 
 export function getDb() {
@@ -221,46 +268,157 @@ function findUserByEmail(email: string) {
   return getDb().prepare("SELECT * FROM users WHERE email = ?").get(email) as UserRow | undefined;
 }
 
-export function signupAccount(name: string, email: string, password: string): { user: PublicUser; token: string } | { error: string } {
-  const normalized = email.trim().toLowerCase();
+async function sendLoginCode(email: string): Promise<{ ok: true } | { error: string }> {
+  const mailbox = isMailbox(email);
+  if (!mailbox) return { error: "Use a real email address you can open." };
+  if (!canSendMail()) return { error: "We could not email that address right now. Try again in a moment." };
+  const code = String(randomInt(100000, 1000000));
+  const expires = new Date(Date.now() + 15 * 60 * 1000).toISOString();
+  getDb()
+    .prepare(
+      `INSERT INTO email_codes (email, code, expires_at) VALUES (?, ?, ?)
+       ON CONFLICT(email) DO UPDATE SET code = excluded.code, expires_at = excluded.expires_at`,
+    )
+    .run(mailbox, code, expires);
+  try {
+    await sendShopMail(
+      mailbox,
+      "Your mini.wraps sign-in code",
+      `<p>Your mini.wraps code is <strong>${code}</strong>. It expires in 15 minutes.</p><p>The password you chose is only for this shop. It is not your email password.</p>`,
+    );
+  } catch {
+    return { error: "We could not email that address. Use an inbox you can open." };
+  }
+  return { ok: true };
+}
+
+export async function signupAccount(
+  name: string,
+  email: string,
+  password: string,
+): Promise<{ user: PublicUser; token: string } | { needsCode: true; email: string } | { error: string }> {
   const trimmed = name.trim();
-  if (!trimmed || !normalized.includes("@")) return { error: "Enter your name and a valid email." };
+  const normalized = isMailbox(email);
+  if (trimmed.length < 2) return { error: "Enter your name." };
+  if (!normalized) return { error: "Use an email address you can open." };
   if (password.length < 6) return { error: "Password must be at least 6 characters." };
   const existing = findUserByEmail(normalized);
-  if (existing?.password_hash) return { error: "An account with this email already exists." };
-  if (existing) return { error: "This email is already registered with Google. Sign in with Google." };
-  const { salt, hash } = hashPassword(password);
+  if (existing?.password_hash) return { error: "An account with this email already exists. Sign in." };
+  if (existing) return { error: "This email already uses Google. Continue with Google." };
+  const hashed = hashPassword(password);
   const id = `user-${randomBytes(8).toString("hex")}`;
   const role = normalized === adminEmail() ? "admin" : "customer";
   getDb()
     .prepare(
-      `INSERT INTO users (id, name, email, password_hash, password_salt, role, provider, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, 'password', ?)`,
+      `INSERT INTO users (id, name, email, password_hash, password_salt, role, provider, email_verified, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, 'password', 1, ?)`,
     )
-    .run(id, trimmed, normalized, hash, salt, role, new Date().toISOString());
+    .run(id, trimmed, normalized, hashed.hash, hashed.salt, role, new Date().toISOString());
+  addSubscriber(normalized);
   const user = findUserByEmail(normalized);
   if (!user) return { error: "Could not create the account." };
   return { user: publicUser(user), token: openSession(user.id) };
 }
 
-export function loginAccount(email: string, password: string): { user: PublicUser; token: string } | { error: string } {
-  const normalized = email.trim().toLowerCase();
+export async function loginAccount(
+  email: string,
+  password: string,
+): Promise<{ user: PublicUser; token: string } | { needsCode: true; email: string } | { error: string }> {
+  const normalized = isMailbox(email);
+  if (!normalized) return { error: "Use the real email address on your account." };
   const user = findUserByEmail(normalized);
   if (user && !user.password_hash) return { error: "This account uses Google. Continue with Google." };
   if (!user?.password_hash || !user.password_salt || !passwordMatches(password, user.password_salt, user.password_hash)) {
     return { error: "Invalid email or password." };
   }
+  if (!user.email_verified) {
+    const sent = await sendLoginCode(user.email);
+    if ("error" in sent) return sent;
+    return { needsCode: true, email: user.email };
+  }
+  addSubscriber(user.email);
   return { user: publicUser(user), token: openSession(user.id) };
 }
 
-export function loginGoogle(profile: {
-  sub?: string;
-  email?: string;
-  name?: string;
-  picture?: string;
-}): { user: PublicUser; token: string } | { error: string } {
+export async function beginOwnerPasswordReset(email: string): Promise<{ ok: true } | { error: string }> {
+  const normalized = isMailbox(email);
+  if (!normalized || normalized !== adminEmail()) return { error: "Only the shop owner can open this desk." };
+  if (!findUserByEmail(normalized)) return { error: "That shop account is not on this server yet." };
+  return sendLoginCode(normalized);
+}
+
+export function saveOwnerPassword(
+  email: string,
+  code: string,
+  password: string,
+): { user: PublicUser; token: string } | { error: string } {
+  const normalized = isMailbox(email);
+  const entered = code.trim();
+  if (!normalized || normalized !== adminEmail()) return { error: "Only the shop owner can open this desk." };
+  if (!/^\d{6}$/.test(entered)) return { error: "Enter the 6-digit code from your email." };
+  if (password.length < 6) return { error: "Password must be at least 6 characters." };
+  const row = getDb()
+    .prepare("SELECT code, expires_at FROM email_codes WHERE email = ?")
+    .get(normalized) as { code: string; expires_at: string } | undefined;
+  if (!row || row.code !== entered || new Date(row.expires_at).getTime() < Date.now()) {
+    return { error: "That code is not right, or it has expired." };
+  }
+  const user = findUserByEmail(normalized);
+  if (!user) return { error: "That shop account is not on this server yet." };
+  const hashed = hashPassword(password);
+  getDb()
+    .prepare(
+      "UPDATE users SET password_hash = ?, password_salt = ?, provider = 'password', email_verified = 1, role = 'admin' WHERE id = ?",
+    )
+    .run(hashed.hash, hashed.salt, user.id);
+  getDb().prepare("DELETE FROM email_codes WHERE email = ?").run(normalized);
+  addSubscriber(normalized);
+  const saved = findUserByEmail(normalized);
+  if (!saved) return { error: "Could not save the password." };
+  return { user: publicUser(saved), token: openSession(saved.id) };
+}
+
+export function verifyEmailCode(
+  email: string,
+  code: string,
+): { user: PublicUser; token: string } | { error: string } {
+  const normalized = isMailbox(email);
+  const entered = code.trim();
+  if (!normalized || !/^\d{6}$/.test(entered)) return { error: "Enter the 6-digit code from your email." };
+  const row = getDb()
+    .prepare("SELECT code, expires_at FROM email_codes WHERE email = ?")
+    .get(normalized) as { code: string; expires_at: string } | undefined;
+  if (!row || row.code !== entered || new Date(row.expires_at).getTime() < Date.now()) {
+    return { error: "That code is not right, or it has expired." };
+  }
+  const user = findUserByEmail(normalized);
+  if (!user) return { error: "Create an account with this email first." };
+  getDb().prepare("UPDATE users SET email_verified = 1 WHERE id = ?").run(user.id);
+  getDb().prepare("DELETE FROM email_codes WHERE email = ?").run(normalized);
+  addSubscriber(normalized);
+  const saved = findUserByEmail(normalized);
+  if (!saved) return { error: "Could not open the account." };
+  return { user: publicUser(saved), token: openSession(saved.id) };
+}
+
+export async function loginGoogle(accessToken: string): Promise<{ user: PublicUser; token: string } | { error: string }> {
+  const token = accessToken.trim();
+  if (!token) return { error: "Sign in with Google to continue." };
+  let profile: { sub?: string; email?: string; email_verified?: boolean | string; name?: string; picture?: string };
+  try {
+    const response = await fetch("https://www.googleapis.com/oauth2/v3/userinfo", {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    if (!response.ok) return { error: "Google did not confirm this account. An email Google does not know cannot sign in." };
+    profile = (await response.json()) as typeof profile;
+  } catch {
+    return { error: "Google could not be reached. Try again." };
+  }
   const email = profile.email?.trim().toLowerCase() ?? "";
-  if (!email || !profile.sub) return { error: "Google did not share an email address." };
+  const verified = profile.email_verified === true || profile.email_verified === "true";
+  if (!email || !profile.sub || !verified || !isMailbox(email)) {
+    return { error: "Google did not confirm this email. An address that does not exist on Google cannot sign in." };
+  }
   const existing = getDb()
     .prepare("SELECT * FROM users WHERE google_sub = ? OR email = ?")
     .get(profile.sub, email) as UserRow | undefined;
@@ -269,8 +427,8 @@ export function loginGoogle(profile: {
     const role = email === adminEmail() ? "admin" : "customer";
     getDb()
       .prepare(
-        `INSERT INTO users (id, name, email, role, provider, google_sub, avatar_uri, created_at)
-         VALUES (?, ?, ?, ?, 'google', ?, ?, ?)`,
+        `INSERT INTO users (id, name, email, role, provider, google_sub, avatar_uri, email_verified, created_at)
+         VALUES (?, ?, ?, ?, 'google', ?, ?, 1, ?)`,
       )
       .run(
         id,
@@ -285,14 +443,22 @@ export function loginGoogle(profile: {
     getDb()
       .prepare(
         `UPDATE users
-         SET email = ?, name = ?, google_sub = ?, avatar_uri = COALESCE(avatar_uri, ?)
+         SET email = ?, name = ?, provider = 'google', google_sub = ?, avatar_uri = COALESCE(avatar_uri, ?), email_verified = 1
          WHERE id = ?`,
       )
       .run(email, existing.name || profile.name?.trim() || email, profile.sub, profile.picture ?? null, existing.id);
   }
   const user = findUserByEmail(email);
   if (!user) return { error: "Could not sign in with Google." };
+  if (isMailbox(email)) addSubscriber(email);
   return { user: publicUser(user), token: openSession(user.id) };
+}
+
+export function signedInEmails() {
+  const rows = getDb()
+    .prepare("SELECT email FROM users WHERE email_verified = 1 AND (provider = 'google' OR google_sub IS NOT NULL OR password_hash IS NOT NULL)")
+    .all() as Array<{ email: string }>;
+  return rows.map((row) => row.email);
 }
 
 function openSession(userId: string) {
@@ -650,7 +816,7 @@ export function placeOrder(
       method,
       proof ?? null,
       input.deliveryName.trim(),
-      input.deliveryEmail?.trim() || null,
+      user.email,
       input.deliveryPhone.trim(),
       input.deliveryAddress.trim(),
       input.deliveryCity?.trim() || null,
@@ -812,7 +978,7 @@ export function setOrderStatus(
   token: string,
   id: string,
   status: string,
-): { order: AdminOrder } | { error: string; status?: 401 | 403 } {
+): { order: AdminOrder; changed: boolean } | { error: string; status?: 401 | 403 } {
   const gate = requireAdmin(token);
   if ("error" in gate) return gate;
   if (status !== "confirmed" && status !== "processing" && status !== "delivered" && status !== "refunded") {
@@ -822,7 +988,8 @@ export function setOrderStatus(
     .prepare(`SELECT ${ORDER_COLUMNS}, user_email FROM orders WHERE id = ?`)
     .get(id) as (Parameters<typeof readOrder>[0] & { user_email: string }) | undefined;
   if (!row) return { error: "That order is not in the shop." };
-  if (row.status !== status) {
+  const changed = row.status !== status;
+  if (changed) {
     const released = (value: string) => value === "cancelled" || value === "refunded";
     const order = readOrder(row);
     const db = getDb();
@@ -865,6 +1032,7 @@ export function setOrderStatus(
       email: row.user_email,
       history,
     },
+    changed,
   };
 }
 
@@ -988,30 +1156,194 @@ function seasonName(month: number) {
   return "Autumn";
 }
 
-function occasionName(category: string, name: string) {
-  const text = `${category} ${name}`.toLowerCase();
-  if (text.includes("eid")) return "Eid";
-  if (text.includes("birthday")) return "Birthday";
-  if (text.includes("wedding") || text.includes("anniversary")) return "Celebration";
-  return "Everyday";
+function occasionParts(product: { category?: string; payload?: string } | undefined, name: string) {
+  const parts = [product?.category ?? "", name];
+  if (!product?.payload) return parts;
+  try {
+    const payload = JSON.parse(product.payload) as { alsoIn?: unknown; tags?: unknown };
+    if (Array.isArray(payload.alsoIn)) parts.push(...payload.alsoIn.filter((item): item is string => typeof item === "string"));
+    if (Array.isArray(payload.tags)) parts.push(...payload.tags.filter((item): item is string => typeof item === "string"));
+  } catch {
+    return parts;
+  }
+  return parts;
+}
+
+const SHELVES = ["Gift Boxes", "Baskets", "Bouquets", "Custom Hampers", "Deals"] as const;
+
+function shelfName(product: { category?: string; payload?: string } | undefined, itemName: string, dealTitles: Set<string>) {
+  if (dealTitles.has(itemName.trim().toLowerCase())) return "Deals";
+  const category = product?.category ?? "";
+  if ((SHELVES as readonly string[]).includes(category)) return category;
+  for (const part of occasionParts(product, itemName)) {
+    if ((SHELVES as readonly string[]).includes(part)) return part;
+  }
+  const text = `${category} ${itemName}`.toLowerCase();
+  if (text.includes("basket")) return "Baskets";
+  if (text.includes("bouquet")) return "Bouquets";
+  if (text.includes("hamper")) return "Custom Hampers";
+  if (!product) return "Custom Hampers";
+  return "Gift Boxes";
+}
+
+function fitLine(values: number[]) {
+  const n = values.length;
+  if (n === 0) return { intercept: 0, slope: 0 };
+  if (n === 1) return { intercept: values[0], slope: 0 };
+  let sumX = 0;
+  let sumY = 0;
+  let sumXY = 0;
+  let sumXX = 0;
+  for (let index = 0; index < n; index += 1) {
+    sumX += index;
+    sumY += values[index];
+    sumXY += index * values[index];
+    sumXX += index * index;
+  }
+  const denom = n * sumXX - sumX * sumX;
+  const slope = denom === 0 ? 0 : (n * sumXY - sumX * sumY) / denom;
+  const intercept = (sumY - slope * sumX) / n;
+  return { intercept, slope };
+}
+
+function projectSeries(values: number[], horizon: number) {
+  if (values.length === 0 || horizon <= 0) return { total: 0, usedMean: true };
+  const mean = values.reduce((sum, value) => sum + value, 0) / values.length;
+  const fit = fitLine(values);
+  const next = fit.intercept + fit.slope * values.length;
+  if (values.length < 2 || next <= 0) return { total: Math.round(Math.max(0, mean) * horizon), usedMean: true };
+  const cap = Math.max(mean, ...values, 0) * 1.5;
+  let total = 0;
+  for (let step = 0; step < horizon; step += 1) {
+    const raw = fit.intercept + fit.slope * (values.length + step);
+    total += Math.min(cap, Math.max(0, raw));
+  }
+  return { total: Math.round(total), usedMean: false };
+}
+
+function horizonFor(period: SalesPeriod) {
+  if (period === "today") return 1;
+  if (period === "week") return 7;
+  if (period === "year") return 90;
+  return 30;
 }
 
 function tally(map: Map<string, number>, key: string, qty: number) {
   map.set(key, (map.get(key) ?? 0) + qty);
 }
 
-export function demandForecast(token: string) {
+export type SalesPeriod = "today" | "week" | "month" | "year";
+
+function startOfDay(date: Date) {
+  const next = new Date(date);
+  next.setHours(0, 0, 0, 0);
+  return next;
+}
+
+function periodBounds(period: SalesPeriod, now = new Date()) {
+  const end = new Date(now);
+  end.setHours(23, 59, 59, 999);
+  const start = startOfDay(now);
+  if (period === "week") {
+    const day = start.getDay();
+    start.setDate(start.getDate() - (day === 0 ? 6 : day - 1));
+  } else if (period === "month") {
+    start.setDate(1);
+  } else if (period === "year") {
+    start.setMonth(0, 1);
+  }
+  return { start, end };
+}
+
+function salesPeriodCopy(period: SalesPeriod) {
+  if (period === "today") {
+    return {
+      label: "Today",
+      when: "today",
+      series: "By hour",
+      reason: "Figures are recorded sales for today. Cancelled and refunded orders are excluded.",
+    };
+  }
+  if (period === "week") {
+    return {
+      label: "This week",
+      when: "this week",
+      series: "By day",
+      reason: "Figures are recorded sales for this week, from Monday through today. Cancelled and refunded orders are excluded.",
+    };
+  }
+  if (period === "year") {
+    return {
+      label: "This year",
+      when: "this year",
+      series: "By month",
+      reason: "Figures are recorded sales for this year. Cancelled and refunded orders are excluded.",
+    };
+  }
+  return {
+    label: "This month",
+    when: "this month",
+    series: "By day",
+    reason: "Figures are recorded sales for this month. Cancelled and refunded orders are excluded.",
+  };
+}
+
+function salesSeries(
+  period: SalesPeriod,
+  start: Date,
+  end: Date,
+  byHour: Map<string, number>,
+  byDay: Map<string, number>,
+  byMonth: Map<string, number>,
+) {
+  if (period === "today") {
+    return Array.from({ length: 24 }, (_, hour) => {
+      const mark = new Date();
+      mark.setHours(hour, 0, 0, 0);
+      return {
+        label: mark.toLocaleTimeString("en-PK", { hour: "numeric" }),
+        quantity: byHour.get(String(hour)) ?? 0,
+      };
+    });
+  }
+  if (period === "year") {
+    const last = end.getMonth();
+    return Array.from({ length: last + 1 }, (_, month) => ({
+      label: MONTHS[month].slice(0, 3),
+      quantity: byMonth.get(String(month)) ?? 0,
+    }));
+  }
+  const days: Array<{ label: string; quantity: number }> = [];
+  const cursor = startOfDay(start);
+  const last = startOfDay(end);
+  while (cursor <= last) {
+    const key = `${cursor.getFullYear()}-${cursor.getMonth()}-${cursor.getDate()}`;
+    days.push({
+      label: cursor.toLocaleDateString("en-PK", period === "week" ? { weekday: "short" } : { day: "numeric", month: "short" }),
+      quantity: byDay.get(key) ?? 0,
+    });
+    cursor.setDate(cursor.getDate() + 1);
+  }
+  return days;
+}
+
+export function demandForecast(token: string, period: SalesPeriod = "month") {
   const gate = requireAdmin(token);
   if ("error" in gate) return gate;
   const db = getDb();
+  const { start, end } = periodBounds(period);
   const orders = db.prepare("SELECT placed_at, items_json FROM orders WHERE status NOT IN ('cancelled', 'refunded')").all() as Array<{ placed_at: string; items_json: string }>;
-  const catalog = db.prepare("SELECT id, name, category, price, stock FROM products").all() as Array<{
+  const catalog = db.prepare("SELECT id, name, category, price, stock, payload FROM products").all() as Array<{
     id: string;
     name: string;
     category: string;
     price: number;
     stock: number;
+    payload: string;
   }>;
+  const dealTitles = new Set(
+    (getDb().prepare("SELECT title FROM deals").all() as Array<{ title: string }>).map((row) => row.title.trim().toLowerCase()),
+  );
   const byId = new Map(catalog.map((product) => [product.id, product]));
   const byName = new Map(catalog.map((product) => [product.name.toLowerCase(), product]));
 
@@ -1019,100 +1351,153 @@ export function demandForecast(token: string) {
   const weekdays = new Map<string, number>();
   const seasons = new Map<string, number>();
   const occasions = new Map<string, number>();
-  const grouped = new Map<string, { id: string; name: string; price: number; occasion: string; sold: number; stock: number | null }>();
+  const grouped = new Map<string, { id: string; name: string; price: number; occasion: string; sold: number; revenue: number; stock: number | null }>();
   const byDay = new Map<string, number>();
+  const byHour = new Map<string, number>();
+  const byMonth = new Map<string, number>();
+  const trainUnits = new Map<string, number>();
+  const trainRevenue = new Map<string, number>();
+  const trainProduct = new Map<string, Map<string, number>>();
   const times: number[] = [];
+  let trainEarliest = Number.POSITIVE_INFINITY;
   let units = 0;
   let revenue = 0;
+  let orderCount = 0;
 
   for (const order of orders) {
     const at = new Date(order.placed_at);
     if (Number.isNaN(at.getTime())) continue;
+    const inPeriod = at >= start && at <= end;
+    const dayKey = `${at.getFullYear()}-${at.getMonth()}-${at.getDate()}`;
+    if (at.getTime() < trainEarliest) trainEarliest = at.getTime();
     const items = JSON.parse(order.items_json) as StoredOrderItem[];
+    let counted = false;
     for (const item of items) {
       const qty = Math.max(0, Math.floor(Number(item.quantity) || 0));
       if (qty === 0) continue;
       const product = (item.productId && byId.get(item.productId)) || byName.get(item.name.toLowerCase());
-      const category = product?.category ?? "";
-      const occasion = occasionName(category, item.name);
+      const key = product?.id || `custom:${item.name}`;
+      const lineRevenue = Math.max(0, Math.round(Number(item.price) || 0)) * qty;
+      tally(trainUnits, dayKey, qty);
+      tally(trainRevenue, dayKey, lineRevenue);
+      const productDays = trainProduct.get(key) ?? new Map<string, number>();
+      tally(productDays, dayKey, qty);
+      trainProduct.set(key, productDays);
+      if (!inPeriod) continue;
+      if (!counted) {
+        orderCount += 1;
+        counted = true;
+      }
+      const occasion = shelfName(product, item.name, dealTitles);
       units += qty;
-      revenue += Math.max(0, Math.round(Number(item.price) || 0)) * qty;
+      revenue += lineRevenue;
       times.push(at.getTime());
       tally(byDay, `${at.getFullYear()}-${at.getMonth()}-${at.getDate()}`, qty);
+      tally(byHour, String(at.getHours()), qty);
+      tally(byMonth, String(at.getMonth()), qty);
       tally(months, MONTHS[at.getMonth()], qty);
       tally(weekdays, WEEKDAYS[at.getDay()], qty);
       tally(seasons, seasonName(at.getMonth()), qty);
       tally(occasions, occasion, qty);
-      const key = product?.id ?? `custom:${item.name}`;
       const current = grouped.get(key) ?? {
         id: product?.id ?? "",
         name: product?.name ?? item.name,
         price: product?.price ?? item.price,
         occasion,
         sold: 0,
+        revenue: 0,
         stock: product ? product.stock : null,
       };
       current.sold += qty;
+      current.revenue += lineRevenue;
       grouped.set(key, current);
     }
   }
 
   const earliest = times.length ? Math.min(...times) : 0;
-  const spanDays = times.length ? Math.max(1, Math.round((Date.now() - earliest) / 86_400_000)) : 0;
-  const windowDays = Math.max(30, spanDays);
-  const shortHistory = spanDays < 14;
   const rows = [...grouped.values()]
-    .map((product) => {
-      const forecast = Math.max(0, Math.round((product.sold * 30) / windowDays));
-      return {
-        ...product,
-        forecast,
-        short: product.stock !== null && forecast > product.stock,
-      };
-    })
-    .sort((a, b) => Number(b.short) - Number(a.short) || b.forecast - a.forecast || a.name.localeCompare(b.name));
+    .map((product) => ({
+      ...product,
+      forecast: product.sold,
+      short: product.stock !== null && product.sold > product.stock,
+    }))
+    .sort((a, b) => b.revenue - a.revenue || b.sold - a.sold || a.name.localeCompare(b.name));
 
   const share = (map: Map<string, number>) =>
     [...map.entries()]
       .map(([label, quantity]) => ({ label, quantity }))
       .sort((a, b) => b.quantity - a.quantity);
 
-  const days = Array.from({ length: 14 }, (_, index) => {
-    const date = new Date();
-    date.setHours(12, 0, 0, 0);
-    date.setDate(date.getDate() - (13 - index));
-    const key = `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`;
+  const days = salesSeries(period, start, end, byHour, byDay, byMonth);
+  const horizon = horizonFor(period);
+  const today = startOfDay(new Date());
+  const first = trainEarliest === Number.POSITIVE_INFINITY ? today : startOfDay(new Date(trainEarliest));
+  const dayKeys: string[] = [];
+  const cursor = new Date(first);
+  while (cursor <= today) {
+    dayKeys.push(`${cursor.getFullYear()}-${cursor.getMonth()}-${cursor.getDate()}`);
+    cursor.setDate(cursor.getDate() + 1);
+  }
+  const seriesUnits = dayKeys.map((key) => trainUnits.get(key) ?? 0);
+  const seriesRevenue = dayKeys.map((key) => trainRevenue.get(key) ?? 0);
+  const unitProjection = projectSeries(seriesUnits, horizon);
+  const revenueProjection = projectSeries(seriesRevenue, horizon);
+  const predictedUnits = unitProjection.total;
+  const predictedRevenue = revenueProjection.total;
+  const trainedDays = dayKeys.length;
+  const model = unitProjection.usedMean ? "Daily average" : "Linear regression";
+  const scored = rows.map((product) => {
+    const key = product.id || `custom:${product.name}`;
+    const history = trainProduct.get(key);
+    const series = dayKeys.map((day) => history?.get(day) ?? 0);
+    const predicted = projectSeries(series, horizon).total;
     return {
-      label: date.toLocaleDateString("en-PK", { day: "numeric", month: "short" }),
-      quantity: byDay.get(key) ?? 0,
+      ...product,
+      predicted,
+      forecast: predicted,
+      short: product.stock !== null && predicted > product.stock,
     };
   });
-
-  const forecastUnits = rows.reduce((sum, product) => sum + product.forecast, 0);
-  const short = rows.filter((product) => product.short);
+  const forecastUnits = predictedUnits;
+  const short = scored.filter((product) => product.short);
   const custom = rows.filter((product) => product.stock === null);
   const busiest = share(weekdays)[0];
+  const periodCopy = salesPeriodCopy(period);
+  const leader = [...rows].sort((a, b) => b.sold - a.sold || b.revenue - a.revenue)[0];
   const insights = [
-    rows[0]
-      ? `${rows[0].name} leads with ${rows[0].sold} of ${units} gifts sold.`
-      : "No gifts have sold yet, so the forecast stays at zero.",
+    leader
+      ? `${leader.name} accounts for ${leader.sold} of ${units} units sold.`
+      : `No units have been sold ${periodCopy.when}.`,
     short.length > 0
-      ? `${short.map((product) => product.name).join(", ")} may run short. The 30-day forecast is above the stock on hand.`
-      : "No catalog gift is forecast above its current stock.",
-    busiest
-      ? `The sales on record fall on ${busiest.label}. A seasonal model needs more days before it can be trusted.`
-      : "There are no sale dates yet.",
+      ? `The projection exceeds current stock for ${short.map((product) => product.name).join(", ")}.`
+      : "The projection stays within current stock.",
+    `${model} is trained on ${trainedDays} ${trainedDays === 1 ? "day" : "days"} of sales and projects ${predictedUnits} units over the next ${horizon} ${horizon === 1 ? "day" : "days"}.`,
+    period === "today"
+      ? orderCount
+        ? `${orderCount} ${orderCount === 1 ? "order" : "orders"} recorded today.`
+        : "No orders have been recorded today."
+      : busiest
+        ? `Recorded volume is highest on ${busiest.label}.`
+        : "No order dates have been recorded.",
     custom.length > 0
-      ? `${custom.map((product) => `${product.name} (${product.forecast})`).join(", ")} ${custom.length === 1 ? "is a custom gift" : "are custom gifts"} with no stock count to compare.`
+      ? `${custom.map((product) => product.name).join(", ")} ${custom.length === 1 ? "is" : "are"} made to order and ${custom.length === 1 ? "has" : "have"} no stock figure for comparison.`
       : "",
   ].filter(Boolean).slice(0, 3);
 
   return {
-    method: shortHistory ? "Repeat recent demand" : "Daily demand rate",
-    reason: shortHistory
-      ? "Sales cover too few days to fit a seasonal model, so the next 30 days repeat what each gift has already sold."
-      : "Each gift’s average daily sales, taken from the order dates, is projected over the next 30 days.",
-    horizonDays: 30,
+    period,
+    periodLabel: periodCopy.label,
+    seriesLabel: periodCopy.series,
+    method: model,
+    modelNote: unitProjection.usedMean
+      ? `A straight line fitted to ${trainedDays} days falls to zero, so the forecast uses the average sold per day.`
+      : `Linear regression fitted to ${trainedDays} days of daily sales, including days with no orders.`,
+    reason: periodCopy.reason,
+    orders: orderCount,
+    horizonDays: horizon,
+    predictedUnits,
+    predictedRevenue,
+    trainedDays,
     units,
     revenue,
     forecastUnits,
@@ -1124,8 +1509,8 @@ export function demandForecast(token: string) {
     months: share(months),
     weekdays: share(weekdays),
     seasons: share(seasons),
-    occasions: share(occasions),
-    products: rows,
+    occasions: SHELVES.map((label) => ({ label, quantity: occasions.get(label) ?? 0 })),
+    products: scored,
   };
 }
 

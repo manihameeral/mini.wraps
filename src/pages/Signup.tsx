@@ -1,15 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { Link, Navigate, useLocation } from "react-router-dom";
 import { GoogleAuthButton } from "../components/GoogleAuthButton";
-import {
-  AuthDivider,
-  AuthError,
-  AuthField,
-  AuthPassword,
-  AuthScreen,
-  AuthSubmit,
-  AuthSwitch,
-} from "../components/AuthScreen";
+import { AuthDivider, AuthError, AuthField, AuthPassword, AuthScreen, AuthSubmit, AuthSwitch } from "../components/AuthScreen";
 import { useAuth } from "../context/AuthContext";
 
 export default function SignupPage() {
@@ -20,26 +12,18 @@ export default function SignupPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(false);
+  const [busy, setBusy] = useState(false);
 
   if (user) return <Navigate to={from} replace />;
 
-  const handleSubmit = async (e: FormEvent) => {
-    e.preventDefault();
-    if (!name || !email || !password) {
-      setError("Please fill in all fields.");
-      return;
-    }
-    if (password.length < 6) {
-      setError("Password must be at least 6 characters.");
-      return;
-    }
-    setLoading(true);
+  async function onSubmit(event: FormEvent) {
+    event.preventDefault();
+    setBusy(true);
     setError(null);
     const err = await signup(name.trim(), email.trim(), password);
-    setLoading(false);
+    setBusy(false);
     if (err) setError(err);
-  };
+  }
 
   return (
     <AuthScreen
@@ -52,51 +36,43 @@ export default function SignupPage() {
           </span>
         </>
       }
-      subtitle={
-        from === "/checkout"
-          ? "Create an account to place your order. Your cart will be waiting."
-          : "Your account is kept with mini.wraps, so you can sign in again."
-      }
+      subtitle="Create an account with your name, email, and a password, or continue with Google."
     >
-      <form onSubmit={handleSubmit}>
-        <GoogleAuthButton onError={setError} disabled={loading} />
-        <div className="mt-3">
-          <AuthError message={error} />
-        </div>
-        <AuthDivider />
+      <form onSubmit={(event) => void onSubmit(event)}>
+        <AuthError message={error} />
         <AuthField
           label="Name"
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          placeholder="Your name"
-          name="name"
           autoComplete="name"
+          value={name}
+          onChange={(event) => setName(event.target.value)}
+          required
         />
         <AuthField
           label="Email"
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
-          placeholder="you@example.com"
           type="email"
-          name="email"
           autoComplete="email"
+          value={email}
+          onChange={(event) => setEmail(event.target.value)}
+          required
         />
         <AuthPassword
           label="Password"
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-          placeholder="At least 6 characters"
-          name="password"
           autoComplete="new-password"
+          value={password}
+          onChange={(event) => setPassword(event.target.value)}
+          minLength={6}
+          required
         />
-        <AuthSubmit disabled={loading}>{loading ? "Creating..." : "Create account"}</AuthSubmit>
-        <AuthSwitch>
-          Already with us?{" "}
-          <Link to="/login" state={location.state} className="font-semibold text-ink underline-offset-4 hover:underline">
-            Sign in
-          </Link>
-        </AuthSwitch>
+        <AuthSubmit disabled={busy}>{busy ? "Creating account..." : "Create account"}</AuthSubmit>
       </form>
+      <AuthDivider />
+      <GoogleAuthButton onError={setError} disabled={busy} />
+      <AuthSwitch>
+        Already with us?{" "}
+        <Link to="/login" state={location.state} className="font-semibold text-ink underline-offset-4 hover:underline">
+          Sign in
+        </Link>
+      </AuthSwitch>
     </AuthScreen>
   );
 }

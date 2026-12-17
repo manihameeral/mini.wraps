@@ -75,6 +75,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
     if (loading) return;
     if (!user) {
       setItems(readJson<CartItem[]>(GUEST_CART_KEY, []));
+      setReady(true);
       return;
     }
     const guest = readJson<CartItem[]>(GUEST_CART_KEY, []);

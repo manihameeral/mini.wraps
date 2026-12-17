@@ -11,6 +11,7 @@ import { migrateLocalOrders } from "../lib/orders";
 import { readJson, removeKey } from "../lib/storage";
 
 const SESSION_KEY = "@gift_shop_session";
+export const EMAIL_CODE_NEEDED = "CODE";
 
 export type Role = "customer" | "admin";
 
@@ -36,7 +37,10 @@ interface AuthContextType {
   loading: boolean;
   login: (email: string, password: string) => Promise<string | null>;
   signup: (name: string, email: string, password: string) => Promise<string | null>;
-  loginWithGoogle: (profile: GoogleProfile) => Promise<string | null>;
+  confirmEmail: (email: string, code: string) => Promise<string | null>;
+  sendOwnerPasswordCode: (email: string) => Promise<string | null>;
+  saveOwnerPassword: (email: string, code: string, password: string) => Promise<string | null>;
+  loginWithGoogle: (accessToken: string) => Promise<string | null>;
   logout: () => Promise<void>;
   changePassword: (currentPassword: string, newPassword: string) => Promise<string | null>;
   updateAvatar: (uri: string) => Promise<void>;
@@ -90,26 +94,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
       if (current && !current.ok) clearAuthToken();
 
-      const old = readJson<(AuthUser & { password?: string }) | null>(SESSION_KEY, null);
-      if (old?.email && old.password) {
-        const logged = await shopFetch("login", { email: old.email, password: old.password });
-        if (logged?.ok) {
-          const next = await acceptSession(logged.data);
-          if (!cancelled && next) setUser(next);
-        } else if (logged && logged.status === 400) {
-          const signed = await shopFetch("signup", {
-            name: old.name,
-            email: old.email,
-            password: old.password,
-          });
-          if (signed?.ok) {
-            const next = await acceptSession(signed.data);
-            if (!cancelled && next) setUser(next);
-          } else if (signed) {
-            removeKey(SESSION_KEY);
-          }
-        }
-      }
+      if (readJson(SESSION_KEY, null)) removeKey(SESSION_KEY);
       if (!cancelled) setLoading(false);
     })();
     return () => {
@@ -125,6 +110,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         const result = await shopFetch("login", { email, password });
         if (!result) return "The shop could not be reached.";
         if (!result.ok) return String(result.data.error || "Invalid email or password.");
+        if (result.data.needsCode) return EMAIL_CODE_NEEDED;
         const next = await acceptSession(result.data);
         if (!next) return "Could not sign in.";
         setUser(next);
@@ -134,18 +120,38 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         const result = await shopFetch("signup", { name, email, password });
         if (!result) return "The shop could not be reached.";
         if (!result.ok) return String(result.data.error || "Could not create the account.");
+        if (result.data.needsCode) return EMAIL_CODE_NEEDED;
         const next = await acceptSession(result.data);
         if (!next) return "Could not create the account.";
         setUser(next);
         return null;
       },
-      loginWithGoogle: async (profile) => {
-        const result = await shopFetch("google", {
-          sub: profile.sub,
-          email: profile.email,
-          name: profile.name,
-          picture: profile.picture,
-        });
+      confirmEmail: async (email, code) => {
+        const result = await shopFetch("verify-email", { email, code });
+        if (!result) return "The shop could not be reached.";
+        if (!result.ok) return String(result.data.error || "That code is not right.");
+        const next = await acceptSession(result.data);
+        if (!next) return "Could not open the account.";
+        setUser(next);
+        return null;
+      },
+      sendOwnerPasswordCode: async (email) => {
+        const result = await shopFetch("owner-password-code", { email });
+        if (!result) return "The shop could not be reached.";
+        if (!result.ok) return String(result.data.error || "Could not send the code.");
+        return null;
+      },
+      saveOwnerPassword: async (email, code, password) => {
+        const result = await shopFetch("owner-password-save", { email, code, password });
+        if (!result) return "The shop could not be reached.";
+        if (!result.ok) return String(result.data.error || "Could not save the password.");
+        const next = await acceptSession(result.data);
+        if (!next) return "Could not open the desk.";
+        setUser(next);
+        return null;
+      },
+      loginWithGoogle: async (accessToken) => {
+        const result = await shopFetch("google", { accessToken });
         if (!result) return "The shop could not be reached.";
         if (!result.ok) return String(result.data.error || "Could not sign in with Google.");
         const next = await acceptSession(result.data);

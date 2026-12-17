@@ -11,7 +11,7 @@ import type {
 } from "../../types/ai.js";
 
 const BUDGET_MAX: Record<Budget, number> = {
-  "Rs 1000": 1600,
+  "Rs 1000": 1000,
   "Rs 2000": 2000,
   "Rs 3000": 3000,
   "Rs 5000+": 10000,
@@ -656,13 +656,33 @@ export function getRecommendation(answers: QuizAnswers): AIRecommendation {
   const pick = PRODUCTS.find((product) => product.id === passages[0]?.id);
   const alternatives = passages.slice(1).map((passage) => PRODUCTS.find((product) => product.id === passage.id)).filter((product): product is Product => Boolean(product));
   if (!pick) {
-    const spare = PRODUCTS.find((product) => !SKIP_IDS.has(product.id) && fitsGender(product.id, answers.gender)) ?? PRODUCTS[0];
+    const inBudget = (product: Product) =>
+      !SKIP_IDS.has(product.id) &&
+      !product.archived &&
+      product.price <= budgetCap(answers.budget) &&
+      product.price >= budgetFloor(answers.budget);
+    const spare =
+      PRODUCTS.find((product) => inBudget(product) && fitsGender(product.id, answers.gender)) ??
+      PRODUCTS.find(inBudget);
+    if (spare) {
+      return {
+        id: `ai-${Date.now()}`,
+        ...toSuggested(spare),
+        occasionTag: answers.occasion,
+        alternatives: [],
+        explanation: why(answers),
+      };
+    }
     return {
       id: `ai-${Date.now()}`,
-      ...toSuggested(spare),
+      giftName: "Nothing in that budget",
+      description: "The shop does not have a ready gift at that budget for this person. Try the next budget, or browse the shop.",
+      estimatedPrice: money(answers.budget),
+      imageUrl: "",
+      contents: [],
       occasionTag: answers.occasion,
       alternatives: [],
-      explanation: why(answers),
+      explanation: `Nothing in the shop fits ${money(answers.budget)} for this person. Try the next budget, or browse the shop.`,
     };
   }
   return {

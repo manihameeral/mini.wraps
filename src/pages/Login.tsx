@@ -1,40 +1,34 @@
 import { useState, type FormEvent } from "react";
 import { Link, Navigate, useLocation } from "react-router-dom";
 import { GoogleAuthButton } from "../components/GoogleAuthButton";
-import {
-  AuthDivider,
-  AuthError,
-  AuthField,
-  AuthPassword,
-  AuthScreen,
-  AuthSubmit,
-  AuthSwitch,
-} from "../components/AuthScreen";
-import { useAuth } from "../context/AuthContext";
+import { AuthDivider, AuthError, AuthField, AuthPassword, AuthScreen, AuthSubmit, AuthSwitch } from "../components/AuthScreen";
+import { EMAIL_CODE_NEEDED, useAuth } from "../context/AuthContext";
 
 export default function LoginPage() {
-  const { user, login } = useAuth();
+  const { user, login, confirmEmail } = useAuth();
   const location = useLocation();
   const from = (location.state as { from?: string } | null)?.from || "/";
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [code, setCode] = useState("");
+  const [needsCode, setNeedsCode] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(false);
+  const [busy, setBusy] = useState(false);
 
   if (user) return <Navigate to={from} replace />;
 
-  const handleSubmit = async (e: FormEvent) => {
-    e.preventDefault();
-    if (!email || !password) {
-      setError("Please fill in all fields.");
+  async function onSubmit(event: FormEvent) {
+    event.preventDefault();
+    setBusy(true);
+    setError(null);
+    const err = needsCode ? await confirmEmail(email.trim(), code.trim()) : await login(email.trim(), password);
+    setBusy(false);
+    if (err === EMAIL_CODE_NEEDED) {
+      setNeedsCode(true);
       return;
     }
-    setLoading(true);
-    setError(null);
-    const err = await login(email.trim(), password);
-    setLoading(false);
     if (err) setError(err);
-  };
+  }
 
   return (
     <AuthScreen
@@ -47,43 +41,46 @@ export default function LoginPage() {
           </span>
         </>
       }
-      subtitle={
-        from === "/checkout"
-          ? "Sign in to place your order. Your cart will be waiting."
-          : "Use the email and password from when you joined."
-      }
+      subtitle="Sign in with your email and password, or continue with Google."
     >
-      <form onSubmit={handleSubmit}>
-        <GoogleAuthButton onError={setError} disabled={loading} />
-        <div className="mt-3">
-          <AuthError message={error} />
-        </div>
-        <AuthDivider />
+      <form onSubmit={(event) => void onSubmit(event)}>
+        <AuthError message={error} />
         <AuthField
           label="Email"
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
-          placeholder="you@example.com"
           type="email"
-          name="email"
           autoComplete="email"
+          value={email}
+          onChange={(event) => setEmail(event.target.value)}
+          required
         />
-        <AuthPassword
-          label="Password"
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-          placeholder="Your password"
-          name="password"
-          autoComplete="current-password"
-        />
-        <AuthSubmit disabled={loading}>{loading ? "Signing in..." : "Sign in"}</AuthSubmit>
-        <AuthSwitch>
-          New here?{" "}
-          <Link to="/signup" state={location.state} className="font-semibold text-ink underline-offset-4 hover:underline">
-            Create an account
-          </Link>
-        </AuthSwitch>
+        {needsCode ? (
+          <AuthField
+            label="Email code"
+            inputMode="numeric"
+            autoComplete="one-time-code"
+            value={code}
+            onChange={(event) => setCode(event.target.value)}
+            required
+          />
+        ) : (
+          <AuthPassword
+            label="Password"
+            autoComplete="current-password"
+            value={password}
+            onChange={(event) => setPassword(event.target.value)}
+            required
+          />
+        )}
+        <AuthSubmit disabled={busy}>{busy ? "Signing in..." : needsCode ? "Confirm code" : "Sign in"}</AuthSubmit>
       </form>
+      <AuthDivider />
+      <GoogleAuthButton onError={setError} disabled={busy} />
+      <AuthSwitch>
+        New here?{" "}
+        <Link to="/signup" state={location.state} className="font-semibold text-ink underline-offset-4 hover:underline">
+          Create an account
+        </Link>
+      </AuthSwitch>
     </AuthScreen>
   );
 }

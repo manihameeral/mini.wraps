@@ -17,6 +17,10 @@ import {
   cancelOrder,
   setOrderStatus,
   signupAccount,
+  verifyEmailCode,
+  signedInEmails,
+  beginOwnerPasswordReset,
+  saveOwnerPassword,
   updateProduct,
   createProduct,
   userForToken,
@@ -28,9 +32,8 @@ import {
   type StoredOrderItem,
 } from "./db.js";
 import { answerShop } from "./assistant.js";
-import { writeForecastInsights } from "./forecastInsights.js";
 import { deleteCoupon, deleteDeal, listAdminDeals, listCoupons, listVisibleDeals, lookupCoupon, saveCoupon, saveDeal, setDealArchived, type DealDraft } from "./offers.js";
-import { emailCoupon, emailDeal } from "./offerMail.js";
+import { emailCoupon, emailDeal, emailOrderReceipt, emailOrderStatus } from "./offerMail.js";
 
 export type ShopRequest = {
   method?: string;
@@ -39,6 +42,12 @@ export type ShopRequest = {
   authorization?: string;
   body?: Record<string, unknown>;
 };
+
+function salesPeriodOf(url?: string) {
+  const value = new URLSearchParams(url?.split("?")[1] ?? "").get("period");
+  if (value === "today" || value === "week" || value === "month" || value === "year") return value;
+  return "month" as const;
+}
 
 function tokenFrom(authorization?: string) {
   const match = authorization?.match(/^Bearer\s+(.+)$/i);
@@ -139,49 +148,46 @@ export async function handleShop(request: ShopRequest): Promise<{ status: number
   }
 
   if (method === "GET" && action === "forecast") {
-    const result = demandForecast(token);
+    const period = salesPeriodOf(request.url);
+    const result = demandForecast(token, period);
     if ("error" in result) return { status: result.status, body: { error: result.error } };
-    const facts = {
-      method: result.method,
-      reason: result.reason,
-      units: result.units,
-      revenue: result.revenue,
-      forecastUnits: result.forecastUnits,
-      horizonDays: result.horizonDays,
-      products: result.products.map((product) => ({
-        name: product.name,
-        sold: product.sold,
-        stock: product.stock,
-        forecast: product.forecast,
-        short: product.short,
-      })),
-    };
-    const written = await writeForecastInsights(process.env.GEMINI_API_KEY ?? "", facts);
-    if (!written) return { status: 200, body: { ...result, insightSource: "shop" } };
-    return { status: 200, body: { ...result, insights: written, insightSource: "gemini" } };
+    return { status: 200, body: { ...result, insightSource: "shop" } };
   }
 
   if (method !== "POST") return { status: 405, body: { error: "Method not allowed." } };
 
   if (action === "signup") {
-    const result = signupAccount(String(body.name ?? ""), String(body.email ?? ""), String(body.password ?? ""));
+    const result = await signupAccount(String(body.name ?? ""), String(body.email ?? ""), String(body.password ?? ""));
     if ("error" in result) return { status: 400, body: result };
     return { status: 200, body: result };
   }
 
   if (action === "login") {
-    const result = loginAccount(String(body.email ?? ""), String(body.password ?? ""));
+    const result = await loginAccount(String(body.email ?? ""), String(body.password ?? ""));
+    if ("error" in result) return { status: 400, body: result };
+    return { status: 200, body: result };
+  }
+
+  if (action === "verify-email") {
+    const result = verifyEmailCode(String(body.email ?? ""), String(body.code ?? ""));
+    if ("error" in result) return { status: 400, body: result };
+    return { status: 200, body: result };
+  }
+
+  if (action === "owner-password-code") {
+    const result = await beginOwnerPasswordReset(String(body.email ?? ""));
+    if ("error" in result) return { status: 400, body: result };
+    return { status: 200, body: result };
+  }
+
+  if (action === "owner-password-save") {
+    const result = saveOwnerPassword(String(body.email ?? ""), String(body.code ?? ""), String(body.password ?? ""));
     if ("error" in result) return { status: 400, body: result };
     return { status: 200, body: result };
   }
 
   if (action === "google") {
-    const result = loginGoogle({
-      sub: typeof body.sub === "string" ? body.sub : undefined,
-      email: typeof body.email === "string" ? body.email : undefined,
-      name: typeof body.name === "string" ? body.name : undefined,
-      picture: typeof body.picture === "string" ? body.picture : undefined,
-    });
+    const result = await loginGoogle(String(body.accessToken ?? ""));
     if ("error" in result) return { status: 400, body: result };
     return { status: 200, body: result };
   }
@@ -260,7 +266,7 @@ export async function handleShop(request: ShopRequest): Promise<{ status: number
       active: body.active !== false,
     });
     if ("error" in result) return { status: 400, body: result };
-    const mail = result.announce ? await emailCoupon(result.coupon, result.announce === "updated") : null;
+    const mail = result.announce ? await emailCoupon(result.coupon, result.announce === "updated", signedInEmails()) : null;
     return { status: 200, body: { ...result, mailed: Boolean(mail && mail.sent > 0), mailNote: mail?.note ?? "" } };
   }
 
@@ -283,6 +289,7 @@ export async function handleShop(request: ShopRequest): Promise<{ status: number
             price: result.deal.price,
           },
           result.announce === "updated",
+          signedInEmails(),
         )
       : null;
     return { status: 200, body: { ...result, mailed: Boolean(mail && mail.sent > 0), mailNote: mail?.note ?? "" } };
@@ -297,6 +304,7 @@ export async function handleShop(request: ShopRequest): Promise<{ status: number
       ? await emailDeal(
           { id: deal.id, title: deal.title, badge: deal.badge, summary: deal.summary, price: deal.price },
           false,
+          signedInEmails(),
         )
       : null;
     return { status: 200, body: { ...result, mailed: Boolean(mail && mail.sent > 0), mailNote: mail?.note ?? "" } };
@@ -311,14 +319,17 @@ export async function handleShop(request: ShopRequest): Promise<{ status: number
   if (action === "cancel-order") {
     const result = cancelOrder(token, typeof body.id === "string" ? body.id : "");
     if ("error" in result) return { status: 400, body: result };
-    return { status: 200, body: result };
+    const buyer = userForToken(token);
+    const mailNote = buyer ? await emailOrderStatus(buyer.email, { id: result.order.id, status: "cancelled" }) : "";
+    return { status: 200, body: { ...result, mailNote } };
   }
 
 
   if (action === "order-status") {
     const result = setOrderStatus(token, typeof body.id === "string" ? body.id : "", typeof body.status === "string" ? body.status : "");
     if ("error" in result) return { status: result.status ?? 400, body: { error: result.error } };
-    return { status: 200, body: result };
+    const mailNote = result.changed ? await emailOrderStatus(result.order.email, { id: result.order.id, status: result.order.status }) : "";
+    return { status: 200, body: { order: result.order, mailNote } };
   }
 
   if (action === "ask") {
@@ -344,6 +355,14 @@ export async function handleShop(request: ShopRequest): Promise<{ status: number
     };
     const result = placeOrder(token, order);
     if ("error" in result) return { status: 400, body: result };
+    const buyer = userForToken(token);
+    if (buyer) {
+      await emailOrderReceipt(buyer.email, {
+        id: result.order.id,
+        total: `Rs ${result.order.total.toLocaleString("en-PK")}`,
+        lines: result.order.items.map((item) => `${item.name} x${item.quantity}`),
+      });
+    }
     return { status: 200, body: result };
   }
 

@@ -1,13 +1,16 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { ChartLine, ClipboardList, Gift, LayoutDashboard, Menu, Package, Tag, Users, X, type LucideIcon } from "lucide-react";
 import { CATEGORIES, type Category } from "../data/products";
-import { useAuth } from "../context/AuthContext";
+import { EMAIL_CODE_NEEDED, useAuth } from "../context/AuthContext";
 import { refreshCatalog, type CatalogProduct } from "../lib/catalog";
 import { shopFetch } from "../lib/shopApi";
 import { formatRs } from "../lib/cn";
 import { postalCodeError } from "../lib/postal";
 import { OffersDesk } from "./AdminOffers";
+import { AuthError, AuthField, AuthPassword, AuthSubmit } from "../components/AuthScreen";
+
+const OWNER_EMAIL = "manihameeral@gmail.com";
 
 type Section = "overview" | "products" | "orders" | "customers" | "forecast" | "offers" | "custom";
 
@@ -54,7 +57,7 @@ const GROUPS: Array<{ label: string; items: Array<{ id: Section; label: string; 
   {
     label: "Overview",
     items: [
-      { id: "forecast", label: "Analytic", icon: ChartLine },
+      { id: "forecast", label: "Analytics", icon: ChartLine },
       { id: "overview", label: "Overview", icon: LayoutDashboard },
     ],
   },
@@ -95,19 +98,31 @@ type CustomRequest = {
   shopNote: string;
 };
 
+type SalesPeriod = "today" | "week" | "month" | "year";
 type ForecastRow = {
   id: string;
   name: string;
   price: number;
   occasion: string;
   sold: number;
+  revenue?: number;
+  predicted?: number;
   stock: number | null;
   forecast: number;
   short: boolean;
 };
 type ForecastDay = { label: string; quantity: number };
+type ForecastShare = { label: string; quantity: number };
 type Forecast = {
+  period?: SalesPeriod;
+  periodLabel?: string;
+  seriesLabel?: string;
+  orders?: number;
   method: string;
+  modelNote?: string;
+  predictedUnits?: number;
+  predictedRevenue?: number;
+  trainedDays?: number;
   reason: string;
   horizonDays: number;
   units: number;
@@ -119,6 +134,8 @@ type Forecast = {
   insights: string[];
   insightSource?: "shop" | "gemini";
   products: ForecastRow[];
+  weekdays?: ForecastShare[];
+  occasions?: ForecastShare[];
 };
 
 const STATUSES = ["processing", "confirmed", "delivered", "refunded"] as const;
@@ -166,6 +183,162 @@ function paymentLabel(method: string) {
   return method;
 }
 
+function OwnerLock({ notice }: { notice?: string }) {
+  const { login, confirmEmail, sendOwnerPasswordCode, saveOwnerPassword } = useAuth();
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [code, setCode] = useState("");
+  const [needsCode, setNeedsCode] = useState(false);
+  const [savingPassword, setSavingPassword] = useState(false);
+  const [error, setError] = useState<string | null>(
+    notice && notice !== "Not logged in." ? notice : null,
+  );
+  const [busy, setBusy] = useState(false);
+
+  const onSubmit = async (event: FormEvent) => {
+    event.preventDefault();
+    const entered = email.trim().toLowerCase();
+    if (entered !== OWNER_EMAIL) {
+      setError("Only the shop owner can open this desk.");
+      return;
+    }
+    if (!password) {
+      setError("Enter the password for this account.");
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    const err = await login(entered, password);
+    setBusy(false);
+    if (err === EMAIL_CODE_NEEDED) {
+      setNeedsCode(true);
+      setError(null);
+      return;
+    }
+    if (err === "Invalid email or password.") {
+      setError("That password is not the one saved for this shop account.");
+      setSavingPassword(true);
+      return;
+    }
+    if (err) setError(err);
+  };
+
+  const sendPasswordCode = async () => {
+    setBusy(true);
+    setError(null);
+    const err = await sendOwnerPasswordCode(email.trim().toLowerCase());
+    setBusy(false);
+    if (err) {
+      setError(err);
+      return;
+    }
+    setNeedsCode(true);
+    setPassword("");
+  };
+
+  const savePassword = async (event: FormEvent) => {
+    event.preventDefault();
+    setBusy(true);
+    setError(null);
+    const err = await saveOwnerPassword(email.trim().toLowerCase(), code, password);
+    setBusy(false);
+    if (err) setError(err);
+  };
+
+  const confirm = async (event: FormEvent) => {
+    event.preventDefault();
+    setBusy(true);
+    setError(null);
+    const err = await confirmEmail(email.trim().toLowerCase(), code);
+    setBusy(false);
+    if (err) setError(err);
+  };
+
+  if (needsCode) {
+    return (
+      <main className="grid min-h-svh place-items-center bg-cream px-6">
+        <div className="w-full max-w-sm text-center">
+          <h1 className="font-display text-2xl font-bold text-ink">Admin</h1>
+          <p className="mt-2 text-sm leading-6 text-muted">
+            {savingPassword
+              ? "Enter the code from your email, then the password you want to use for this shop."
+              : `Enter the code sent to ${email.trim().toLowerCase()}.`}
+          </p>
+          <form onSubmit={savingPassword ? savePassword : confirm} className="mt-6 text-left">
+            <AuthError message={error} />
+            <AuthField
+              label="Code"
+              value={code}
+              onChange={(event) => setCode(event.target.value)}
+              placeholder="6-digit code"
+              inputMode="numeric"
+              autoComplete="one-time-code"
+            />
+            {savingPassword && (
+              <AuthPassword
+                label="New shop password"
+                value={password}
+                onChange={(event) => setPassword(event.target.value)}
+                placeholder="At least 6 characters"
+                name="new-password"
+                autoComplete="new-password"
+              />
+            )}
+            <AuthSubmit disabled={busy}>{busy ? "Checking…" : savingPassword ? "Save password" : "Confirm email"}</AuthSubmit>
+          </form>
+          <Link to="/" className="mt-6 inline-block text-sm font-semibold text-primary">
+            Back to the shop
+          </Link>
+        </div>
+      </main>
+    );
+  }
+
+  return (
+    <main className="grid min-h-svh place-items-center bg-cream px-6">
+      <div className="w-full max-w-sm text-center">
+        <h1 className="font-display text-2xl font-bold text-ink">Admin</h1>
+        <p className="mt-2 text-sm leading-6 text-muted">
+          Enter the shop owner's email and password.
+        </p>
+        <form onSubmit={onSubmit} className="mt-6 text-left">
+          <AuthError message={error} />
+          <AuthField
+            label="Email"
+            value={email}
+            onChange={(event) => setEmail(event.target.value)}
+            type="email"
+            name="email"
+            autoComplete="username"
+          />
+          <AuthPassword
+            label="Password"
+            value={password}
+            onChange={(event) => setPassword(event.target.value)}
+            placeholder="Account password"
+            name="password"
+            autoComplete="current-password"
+          />
+          <AuthSubmit disabled={busy}>{busy ? "Checking…" : "Open the desk"}</AuthSubmit>
+          {savingPassword && (
+            <button
+              type="button"
+              onClick={() => void sendPasswordCode()}
+              disabled={busy}
+              className="mt-4 w-full text-sm font-semibold text-primary"
+            >
+              Email me a code to save a new password
+            </button>
+          )}
+        </form>
+        <Link to="/" className="mt-6 inline-block text-sm font-semibold text-primary">
+          Back to the shop
+        </Link>
+      </div>
+    </main>
+  );
+}
+
 export default function AdminPage() {
   const { user, loading } = useAuth();
   const [section, setSection] = useState<Section>("overview");
@@ -177,6 +350,7 @@ export default function AdminPage() {
   const [quotePrice, setQuotePrice] = useState<Record<string, string>>({});
   const [quoteNote, setQuoteNote] = useState<Record<string, string>>({});
   const [forecast, setForecast] = useState<Forecast | null>(null);
+  const [salesPeriod, setSalesPeriod] = useState<SalesPeriod>("month");
   const [gate, setGate] = useState("");
   const [query, setQuery] = useState("");
   const [draft, setDraft] = useState<Draft | null>(null);
@@ -185,18 +359,19 @@ export default function AdminPage() {
   const [pendingDelete, setPendingDelete] = useState("");
   const [openOrder, setOpenOrder] = useState("");
   const [statusNote, setStatusNote] = useState("");
+  const [statusFailed, setStatusFailed] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
 
   useEffect(() => {
     if (loading || user?.role !== "admin") return;
+    setGate("");
     let cancelled = false;
     void (async () => {
-      const [desk, catalog, history, people, outlook, custom] = await Promise.all([
+      const [desk, catalog, history, people, custom] = await Promise.all([
         shopFetch("admin"),
         shopFetch("admin-products"),
         shopFetch("admin-orders"),
         shopFetch("admin-customers"),
-        shopFetch("forecast"),
         shopFetch("admin-custom-drafts"),
       ]);
       if (cancelled) return;
@@ -218,12 +393,24 @@ export default function AdminPage() {
         setQuotePrice(Object.fromEntries(rows.map((row) => [row.id, row.price ? String(row.price) : ""])));
         setQuoteNote(Object.fromEntries(rows.map((row) => [row.id, row.shopNote || ""])));
       }
-      if (outlook?.ok) setForecast(outlook.data as unknown as Forecast);
     })();
     return () => {
       cancelled = true;
     };
   }, [loading, user?.role]);
+
+  useEffect(() => {
+    if (loading || user?.role !== "admin") return;
+    let cancelled = false;
+    void (async () => {
+      const outlook = await shopFetch("forecast", undefined, { period: salesPeriod });
+      if (cancelled) return;
+      if (outlook?.ok) setForecast(outlook.data as unknown as Forecast);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [loading, user?.role, salesPeriod]);
 
   useEffect(() => {
     if (!menuOpen) return;
@@ -322,13 +509,17 @@ export default function AdminPage() {
 
   const changeStatus = async (id: string, status: string) => {
     setStatusNote("");
+    setStatusFailed(false);
     const result = await shopFetch("order-status", { id, status });
     if (!result?.ok) {
+      setStatusFailed(true);
       setStatusNote(String(result?.data.error || "Could not update the status."));
       return;
     }
     const order = result.data.order as AdminOrder;
     setOrders((current) => current.map((item) => (item.id === order.id ? order : item)));
+    setStatusFailed(false);
+    setStatusNote(typeof result.data.mailNote === "string" ? result.data.mailNote : "");
   };
 
   if (loading) {
@@ -339,34 +530,8 @@ export default function AdminPage() {
     );
   }
 
-  if (!user) {
-    return (
-      <main className="grid min-h-svh place-items-center bg-cream px-6 text-center">
-        <div>
-          <h1 className="font-display text-2xl font-bold text-ink">Admin</h1>
-          <p className="mt-2 text-sm text-muted">Sign in as manihameeral@gmail.com to open the desk.</p>
-          <Link to="/login" state={{ from: "/admin" }} className="mt-6 inline-block rounded-full bg-accent px-5 py-2.5 text-sm font-semibold text-white">
-            Sign in
-          </Link>
-        </div>
-      </main>
-    );
-  }
-
-  if (user.role !== "admin" || gate) {
-    return (
-      <main className="grid min-h-svh place-items-center bg-cream px-6 text-center">
-        <div>
-          <h1 className="font-display text-2xl font-bold text-ink">Admin</h1>
-          <p className="mt-2 max-w-sm text-sm leading-6 text-muted">
-            {gate || "Sign in as manihameeral@gmail.com to open the desk."}
-          </p>
-          <Link to="/" className="mt-6 inline-block text-sm font-semibold text-primary">
-            Back to the shop
-          </Link>
-        </div>
-      </main>
-    );
+  if (!user || user.role !== "admin" || gate) {
+    return <OwnerLock notice={gate} />;
   }
 
   return (
@@ -448,6 +613,7 @@ export default function AdminPage() {
           <p className="font-display text-base font-semibold">Admin</p>
         </div>
       <main className="mx-auto w-full min-w-0 max-w-6xl flex-1 px-4 py-8 sm:px-8">
+        {section === "overview" && !summary && <p className="text-sm text-muted">Opening the desk…</p>}
         {section === "overview" && summary && (
           <section>
             <div className="grid grid-cols-2 gap-8 sm:grid-cols-4">
@@ -637,7 +803,7 @@ export default function AdminPage() {
           <OrdersDesk orders={orders} onOpen={setOpenOrder} />
         )}
 
-        {section === "forecast" && <ForecastView forecast={forecast} />}
+        {section === "forecast" && <ForecastView forecast={forecast} period={salesPeriod} onPeriod={setSalesPeriod} />}
 
         {section === "custom" && (
           <section>
@@ -732,9 +898,10 @@ export default function AdminPage() {
       {orders.find((order) => order.id === openOrder) && (
         <OrderSheet
           order={orders.find((order) => order.id === openOrder)!}
-          onClose={() => { setOpenOrder(""); setStatusNote(""); }}
+          onClose={() => { setOpenOrder(""); setStatusNote(""); setStatusFailed(false); }}
           onStatus={changeStatus}
           statusNote={statusNote}
+          statusFailed={statusFailed}
         />
       )}
     </div>
@@ -748,132 +915,286 @@ function contentsOf(product: CatalogProduct) {
   return lines.join("\n");
 }
 
-function ForecastView({ forecast }: { forecast: Forecast | null }) {
-  if (!forecast) return <p className="text-sm text-muted">Reading the sales history…</p>;
-  const tracked = forecast.products.filter((product) => product.stock !== null);
-  const covered = tracked.filter((product) => !product.short).length;
+const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+const SALES_PERIODS: Array<{ id: SalesPeriod; label: string }> = [
+  { id: "today", label: "Today" },
+  { id: "week", label: "Weekly" },
+  { id: "month", label: "Monthly" },
+  { id: "year", label: "Yearly" },
+];
+
+const CARD_PERIODS: Array<{ id: SalesPeriod; label: string }> = [
+  { id: "today", label: "Today" },
+  { id: "week", label: "Weekly" },
+  { id: "month", label: "Monthly" },
+];
+
+function bookDate(value: string | null) {
+  if (!value) return "";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  return date.toLocaleDateString("en-PK", { day: "numeric", month: "short" });
+}
+
+function ForecastView({
+  forecast,
+  period,
+  onPeriod,
+}: {
+  forecast: Forecast | null;
+  period: SalesPeriod;
+  onPeriod: (period: SalesPeriod) => void;
+}) {
+  const peakWord = period === "today" ? "hour" : period === "year" ? "month" : "day";
+  const periods = (
+    <div role="tablist" aria-label="Sales period" className="flex flex-wrap gap-2">
+      {SALES_PERIODS.map((item) => (
+        <button
+          key={item.id}
+          type="button"
+          role="tab"
+          aria-selected={period === item.id}
+          onClick={() => onPeriod(item.id)}
+          className={
+            period === item.id
+              ? "rounded-full bg-[#241433] px-4 py-2 text-sm font-semibold text-[#faf5ff]"
+              : "rounded-full border border-border bg-surface px-4 py-2 text-sm font-semibold text-ink"
+          }
+        >
+          {item.label}
+        </button>
+      ))}
+    </div>
+  );
+  if (!forecast || forecast.period !== period) {
+    return (
+      <section className="space-y-5">
+        {periods}
+        <p className="text-sm text-muted">Preparing the sales figures…</p>
+      </section>
+    );
+  }
+  const categories = forecast.occasions ?? [];
+  const categoryTotal = categories.reduce((sum, item) => sum + item.quantity, 0);
+  const weekdayMap = new Map((forecast.weekdays ?? []).map((item) => [item.label, item.quantity]));
+  const weekdayPeak = Math.max(1, ...WEEKDAYS.map((day) => weekdayMap.get(day) ?? 0));
+  const busiest = WEEKDAYS.reduce((best, day) => ((weekdayMap.get(day) ?? 0) > (weekdayMap.get(best) ?? 0) ? day : best), WEEKDAYS[0]);
+  const busiestUnits = weekdayMap.get(busiest) ?? 0;
+  const opened = bookDate(forecast.from);
+  const closed = bookDate(forecast.to);
+  const span = opened && closed ? `${opened} – ${closed}` : "not yet recorded";
+  const measures = [
+    ["Units sold", String(forecast.units)],
+    ["Orders", String(forecast.orders ?? 0)],
+    ["Items", String(forecast.products.length)],
+  ];
   return (
-    <section>
-      <div className="flex items-end justify-between gap-4">
-        <div>
-          <h2 className="font-display text-lg font-bold">Demand forecast</h2>
-          <p className="mt-1 max-w-xl text-sm leading-6 text-muted">{forecast.reason}</p>
+    <section className="space-y-5">
+      {periods}
+      <header className="overflow-hidden rounded-3xl bg-[#241433] text-[#faf5ff]">
+        <div className="grid gap-8 px-6 py-7 sm:px-8 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] lg:items-end">
+          <div>
+            <p className="text-[11px] font-semibold tracking-[0.2em] text-[#d4b3ea] uppercase">{forecast.periodLabel ?? "Sales"}</p>
+            <p className="mt-5 font-display text-5xl leading-none font-semibold tabular-nums tracking-tight sm:text-6xl">{formatRs(forecast.revenue)}</p>
+            <h2 className="mt-3 font-display text-xl font-medium">Recorded revenue</h2>
+          </div>
+          <div>
+            <p className="text-sm leading-6 text-[#f4ebfb]">{forecast.reason}</p>
+            <dl className="mt-6 grid grid-cols-3 gap-3 border-t border-white/15 pt-5">
+              {measures.map(([label, value]) => (
+                <div key={label}>
+                  <dt className="text-[11px] tracking-[0.12em] text-[#c4a8dc] uppercase">{label}</dt>
+                  <dd className="mt-1 font-display text-lg font-semibold tabular-nums">{value}</dd>
+                </div>
+              ))}
+            </dl>
+          </div>
         </div>
-        <p className="shrink-0 text-xs font-medium text-muted">Next {forecast.horizonDays} days</p>
-      </div>
-      <div className="mt-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Kpi label="Gifts sold" value={String(forecast.units)} note={forecast.method} />
-        <Kpi label="Sales" value={formatRs(forecast.revenue)} note="From gift prices" />
-        <Kpi label="Forecast" value={String(forecast.forecastUnits)} note={`Next ${forecast.horizonDays} days`} />
-        <Kpi label="May run short" value={String(forecast.products.filter((product) => product.short).length)} note="Forecast above stock" />
-      </div>
-      <div className="mt-4 grid items-start gap-4 lg:grid-cols-[minmax(0,1.4fr)_18rem]">
-        <div className="rounded-2xl bg-surface px-4 py-4 sm:px-5">
-          <h3 className="font-display text-base font-bold">Demand</h3>
-          <p className="text-xs text-muted">Gifts sold each day</p>
-          <DemandChart points={forecast.days} />
+        <p className="border-t border-white/10 px-6 py-3 text-xs text-[#c4a8dc] sm:px-8">
+          {span === "not yet recorded" ? "No sales in this period" : `From ${span}`}
+        </p>
+      </header>
+
+      <div className="rounded-3xl border border-border bg-surface px-5 py-5 sm:px-6">
+        <div className="flex flex-wrap items-baseline justify-between gap-3">
+          <h2 className="font-display text-base font-semibold">Sales forecast</h2>
+          <p className="text-xs text-muted">{forecast.method}</p>
         </div>
-        <div className="rounded-2xl bg-surface px-4 py-4 sm:px-5">
-          <h3 className="font-display text-base font-bold">Stock</h3>
-          <p className="mt-1 text-sm text-muted">
-            {tracked.length === 0 ? "No catalog gifts in these sales." : `${covered}/${tracked.length} have enough for the forecast`}
-          </p>
+        <p className="mt-2 max-w-2xl text-sm leading-6 text-muted">{forecast.modelNote}</p>
+        <dl className="mt-4 grid gap-4 sm:grid-cols-2">
+          <div>
+            <dt className="text-[11px] tracking-[0.14em] text-muted uppercase">Next {forecast.horizonDays} {forecast.horizonDays === 1 ? "day" : "days"}</dt>
+            <dd className="mt-1 font-display text-3xl font-semibold tabular-nums">{forecast.predictedUnits ?? 0} <span className="text-base font-medium text-muted">units</span></dd>
+          </div>
+          <div>
+            <dt className="text-[11px] tracking-[0.14em] text-muted uppercase">Predicted revenue</dt>
+            <dd className="mt-1 font-display text-3xl font-semibold tabular-nums">{formatRs(forecast.predictedRevenue ?? 0)}</dd>
+          </div>
+        </dl>
+      </div>
+
+      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1.5fr)_minmax(16rem,0.85fr)]">
+        <div className="rounded-3xl border border-border bg-surface px-5 py-5 sm:px-6">
+          <div className="flex items-baseline justify-between gap-3">
+            <h2 className="font-display text-base font-semibold">{forecast.seriesLabel ?? "Daily volume"}</h2>
+            <p className="text-xs text-muted">{forecast.periodLabel}</p>
+          </div>
+          <DemandChart points={forecast.days} peakWord={peakWord} />
+        </div>
+        <div className="rounded-3xl border border-border bg-surface px-5 py-5 sm:px-6">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h2 className="font-display text-base font-semibold">What sold</h2>
+            <div role="tablist" aria-label="Category period" className="flex flex-wrap gap-1.5">
+              {CARD_PERIODS.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={period === item.id}
+                  onClick={() => onPeriod(item.id)}
+                  className={
+                    period === item.id
+                      ? "rounded-full bg-[#241433] px-3 py-1.5 text-xs font-semibold text-[#faf5ff]"
+                      : "rounded-full border border-border bg-surface px-3 py-1.5 text-xs font-semibold text-ink"
+                  }
+                >
+                  {item.label}
+                </button>
+              ))}
+            </div>
+          </div>
           <ul className="mt-4 space-y-3">
-            {forecast.products.map((product) => (
-              <li key={product.id || product.name}>
-                <div className="flex items-baseline justify-between gap-3 text-sm">
-                  <span className="min-w-0 truncate font-medium">{product.name}</span>
-                  <span className={product.short ? "text-accent" : "text-muted"}>
-                    {product.stock === null ? "Custom" : product.short ? "Short" : "Enough"}
-                  </span>
-                </div>
-                <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-secondary">
-                  <div
-                    className={product.short ? "h-full rounded-full bg-accent" : "h-full rounded-full bg-primary"}
-                    style={{ width: stockWidth(product) }}
-                  />
-                </div>
+            {categories.map((item) => {
+              const share = categoryTotal === 0 ? 0 : Math.round((item.quantity / categoryTotal) * 100);
+              return (
+                <li key={item.label}>
+                  <div className="flex items-baseline justify-between gap-3 text-sm">
+                    <span className="font-medium">{item.label}</span>
+                    <span className="text-muted">{item.quantity === 1 ? "1 gift" : `${item.quantity} gifts`}</span>
+                  </div>
+                  <p className="mt-0.5 text-xs text-muted">
+                    {categoryTotal === 0 ? "None sold in this period" : share === 100 ? "All of the gifts sold" : share === 0 ? "None of the gifts sold" : share === 50 ? "Half of the gifts sold" : `${share}% of the gifts sold`}
+                  </p>
+                  <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-secondary">
+                    <div className="h-full rounded-full bg-primary" style={{ width: `${share}%` }} />
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      </div>
+
+      <div className="rounded-3xl border border-border bg-surface px-5 py-5 sm:px-6">
+        <div className="flex flex-wrap items-baseline justify-between gap-3">
+          <h2 className="font-display text-base font-semibold">Demand by weekday</h2>
+          <p className="text-xs text-muted">{busiestUnits ? `Highest volume: ${busiest}, ${busiestUnits} units` : "No weekday volume has been recorded."}</p>
+        </div>
+        <ol className="mt-4 grid grid-cols-7 gap-2">
+          {WEEKDAYS.map((day) => {
+            const quantity = weekdayMap.get(day) ?? 0;
+            const peakDay = quantity > 0 && quantity === weekdayPeak;
+            return (
+              <li
+                key={day}
+                className={`rounded-2xl px-1 py-3 text-center ${peakDay ? "bg-primary text-white" : "bg-secondary text-ink"}`}
+              >
+                <p className={`text-[11px] tracking-wide uppercase ${peakDay ? "text-white/80" : "text-muted"}`}>{day.slice(0, 3)}</p>
+                <p className="mt-1 font-display text-lg font-semibold tabular-nums">{quantity}</p>
               </li>
-            ))}
-          </ul>
-        </div>
+            );
+          })}
+        </ol>
       </div>
-      <div className="mt-4 grid items-start gap-4 lg:grid-cols-2">
-        <div className="rounded-2xl bg-secondary px-5 py-5">
-          <h3 className="font-display text-base font-bold">Insights</h3>
-          <p className="mt-1 text-xs text-muted">
-            {forecast.insightSource === "gemini" ? "Written by Gemini from these sales figures." : "Written from these sales figures."}
-          </p>
-          <ul className="mt-4 space-y-3">
-            {forecast.insights.map((line) => (
-              <li key={line} className="text-sm leading-6">{line}</li>
-            ))}
-          </ul>
-        </div>
-        <div className="overflow-x-auto rounded-2xl bg-surface px-4 py-4 sm:px-5">
-          <h3 className="font-display text-base font-bold">Next {forecast.horizonDays} days</h3>
-          <table className="mt-3 w-full text-left text-sm">
+
+      <div className="overflow-hidden rounded-3xl border border-border bg-surface">
+        <h2 className="px-5 pt-5 font-display text-base font-semibold sm:px-6">Items sold, {forecast.periodLabel?.toLowerCase()}</h2>
+        <div className="mt-3 overflow-x-auto px-2 pb-2 sm:px-3">
+          <table className="w-full min-w-[36rem] text-left text-sm">
             <thead>
-              <tr className="text-xs text-muted">
-                <th className="py-2 pr-3 font-medium">Gift</th>
-                <th className="py-2 pr-3 font-medium">Sold</th>
-                <th className="py-2 pr-3 font-medium">Stock</th>
-                <th className="py-2 font-medium">Forecast</th>
+              <tr className="text-[11px] tracking-[0.14em] text-muted uppercase">
+                <th className="px-3 py-2 font-medium">Item</th>
+                <th className="px-3 py-2 font-medium">Category</th>
+                <th className="px-3 py-2 text-right font-medium">Units sold</th>
+                <th className="px-3 py-2 text-right font-medium">Revenue</th>
+                <th className="px-3 py-2 text-right font-medium">Predicted</th>
+                <th className="px-3 py-2 text-right font-medium">Stock</th>
               </tr>
             </thead>
             <tbody>
               {forecast.products.map((product) => (
                 <tr key={product.id || product.name} className="border-t border-border">
-                  <td className="py-2.5 pr-3 font-medium">{product.name}</td>
-                  <td className="py-2.5 pr-3">{product.sold}</td>
-                  <td className="py-2.5 pr-3">{product.stock === null ? "—" : product.stock}</td>
-                  <td className="py-2.5">{product.forecast}</td>
+                  <td className="px-3 py-3 font-medium">{product.name}</td>
+                  <td className="px-3 py-3 text-muted">{product.occasion}</td>
+                  <td className="px-3 py-3 text-right tabular-nums">{product.sold}</td>
+                  <td className="px-3 py-3 text-right tabular-nums">{formatRs(product.revenue ?? 0)}</td>
+                  <td className="px-3 py-3 text-right tabular-nums">{product.predicted ?? product.forecast}</td>
+                  <td className={`px-3 py-3 text-right tabular-nums ${product.short ? "font-semibold text-accent" : ""}`}>{product.stock === null ? "—" : product.stock}</td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
       </div>
+
+      {forecast.insights.length > 0 && (
+        <div className="rounded-3xl bg-secondary px-5 py-5 sm:px-6">
+          <div className="flex flex-wrap items-baseline justify-between gap-3">
+            <h2 className="font-display text-base font-semibold">Assessment</h2>
+            <p className="text-xs text-muted">Prepared from recorded sales</p>
+          </div>
+          <ol className="mt-4 space-y-3">
+            {forecast.insights.map((line, index) => (
+              <li key={line} className="grid grid-cols-[2rem_1fr] gap-2 text-sm leading-6">
+                <span className="font-display font-semibold text-primary tabular-nums">{String(index + 1).padStart(2, "0")}</span>
+                <span>{line}</span>
+              </li>
+            ))}
+          </ol>
+        </div>
+      )}
     </section>
   );
 }
 
-function stockWidth(product: ForecastRow) {
-  if (product.stock === null) return "0%";
-  const scale = Math.max(product.stock, product.forecast, 1);
-  return `${Math.max(8, Math.round((product.forecast / scale) * 100))}%`;
-}
-
-function Kpi({ label, value, note }: { label: string; value: string; note: string }) {
-  return (
-    <div className="rounded-2xl bg-surface px-4 py-4">
-      <p className="text-xs tracking-wide text-muted uppercase">{label}</p>
-      <p className="mt-2 font-display text-2xl font-bold">{value}</p>
-      <p className="mt-1 text-xs text-muted">{note}</p>
-    </div>
-  );
-}
-
-function DemandChart({ points }: { points: ForecastDay[] }) {
-  const width = 320;
-  const height = 140;
-  const peak = Math.max(1, ...points.map((point) => point.quantity));
-  const step = points.length > 1 ? width / (points.length - 1) : width;
-  const coords = points.map((point, index) => {
-    const x = index * step;
-    const y = height - (point.quantity / peak) * (height - 20) - 10;
-    return `${x.toFixed(1)},${y.toFixed(1)}`;
-  });
-  const line = `M${coords.join(" L")}`;
-  const area = `${line} L${width},${height} L0,${height} Z`;
+function DemandChart({ points, peakWord }: { points: ForecastDay[]; peakWord: string }) {
+  const width = 640;
+  const height = 168;
+  const padTop = 16;
+  const peak = Math.max(0, ...points.map((point) => point.quantity));
+  const scale = Math.max(1, peak);
+  const gap = 10;
+  const barWidth = points.length ? (width - gap * (points.length - 1)) / points.length : width;
+  const sold = points.filter((point) => point.quantity > 0).map((point) => `${point.label}: ${point.quantity}`);
   return (
     <div className="mt-4">
-      <svg viewBox={`0 0 ${width} ${height}`} className="h-40 w-full text-primary" role="img" aria-label="Gifts sold each day">
-        <path d={area} className="fill-primary/15" />
-        <path d={line} fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinejoin="round" />
+      <svg viewBox={`0 0 ${width} ${height}`} className="h-44 w-full" role="img" aria-label={sold.length ? sold.join(", ") : "No units recorded in the last 14 days"}>
+        <line x1="0" y1={height - 1} x2={width} y2={height - 1} className="stroke-border" strokeWidth="1" />
+        {points.map((point, index) => {
+          const barHeight = point.quantity === 0 ? 0 : Math.max(6, (point.quantity / scale) * (height - padTop - 8));
+          const x = index * (barWidth + gap);
+          return (
+            <g key={`${point.label}-${index}`}>
+              {point.quantity > 0 && (
+                <text x={x + barWidth / 2} y={height - barHeight - 6} textAnchor="middle" fontSize="11" className="fill-muted">
+                  {point.quantity}
+                </text>
+              )}
+              <rect
+                x={x}
+                y={point.quantity ? height - barHeight - 1 : height - 3}
+                width={barWidth}
+                height={point.quantity ? barHeight : 2}
+                rx="1"
+                className={point.quantity ? "fill-primary" : "fill-border"}
+              />
+            </g>
+          );
+        })}
       </svg>
-      <div className="mt-1 flex justify-between text-xs text-muted">
+      <div className="mt-1 flex justify-between text-[11px] text-muted">
         <span>{points[0]?.label}</span>
+        <span>{peak > 0 ? `Highest ${peakWord} ${peak}` : "No units"}</span>
         <span>{points[points.length - 1]?.label}</span>
       </div>
     </div>
@@ -1040,11 +1361,13 @@ function OrderSheet({
   onClose,
   onStatus,
   statusNote,
+  statusFailed,
 }: {
   order: AdminOrder;
   onClose: () => void;
   onStatus: (id: string, status: string) => void;
   statusNote: string;
+  statusFailed: boolean;
 }) {
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -1152,7 +1475,7 @@ function OrderSheet({
               );
             })}
           </div>
-          {statusNote && <p className="mt-2 text-xs text-accent">{statusNote}</p>}
+          {statusNote && <p className={`mt-2 text-xs ${statusFailed ? "text-accent" : "text-muted"}`}>{statusNote}</p>}
         </div>
       </aside>
     </div>

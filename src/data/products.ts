@@ -129,7 +129,7 @@ const RAW_PRODUCTS: Product[] = [
   },
   {
     id: "p1j",
-    name: "Personalized Hijab's Bundle",
+    name: "Personalized Hijab Bundle",
     category: "Gift Boxes",
     price: 2800,
     description:
@@ -485,7 +485,7 @@ const RAW_PRODUCTS: Product[] = [
   },
   {
     id: "bk4",
-    name: " Rose & Tulle Wooden Basket",
+    name: "Rose & Tulle Wooden Basket",
     category: "Baskets",
     price: 8000,
     description:
@@ -505,7 +505,7 @@ const RAW_PRODUCTS: Product[] = [
   },
   {
     id: "bk6",
-    name: " Soft Ribbon Hamper Basket",
+    name: "Soft Ribbon Hamper Basket",
     category: "Baskets",
     price: 12000,
     description:
@@ -515,7 +515,7 @@ const RAW_PRODUCTS: Product[] = [
   },
   {
     id: "bk7",
-    name: "FLoral Engagement Duo Baskets",
+    name: "Floral Engagement Duo Baskets",
     category: "Baskets",
     price: 10000,
     description:
@@ -525,7 +525,7 @@ const RAW_PRODUCTS: Product[] = [
   },
   {
     id: "bk8",
-    name: " Noir Reserve Basket",
+    name: "Noir Reserve Basket",
     category: "Baskets",
     price: 9000,
     description:
@@ -568,9 +568,9 @@ const RAW_PRODUCTS: Product[] = [
     name: "Golden Indulgence Basket",
     category: "Baskets",
     price: 2000,
-    description:
-      "",
+    description: "",
     imageUrl: "",
+    archived: true,
     tags: ["birthday"],
   },
   // Bouquets
@@ -596,7 +596,7 @@ const RAW_PRODUCTS: Product[] = [
   },
   {
     id: "p9",
-    name: "Premium Chocolate's Bouquet",
+    name: "Premium Chocolates Bouquet",
     category: "Bouquets",
     price: 2500,
     description:
@@ -627,7 +627,7 @@ const RAW_PRODUCTS: Product[] = [
   },
   {
     id: "p16b",
-    name: "Classic Chocolate's & Rose Bouquet",
+    name: "Classic Chocolates & Rose Bouquet",
     category: "Bouquets",
     price: 2500,
     description:
@@ -815,7 +815,7 @@ const RAW_PRODUCTS: Product[] = [
   },
   {
     id: "b10",
-    name: "Personalised Chocolate's Bouquet",
+    name: "Personalised Chocolates Bouquet",
     category: "Bouquets",
     price: 2000,
     description:
@@ -887,7 +887,7 @@ const RAW_PRODUCTS: Product[] = [
   },
   {
     id: "b3",
-    name: " Duo Elegance Bouquets",
+    name: "Duo Elegance Bouquets",
     category: "Bouquets",
     price: 1200,
     description:
@@ -908,7 +908,7 @@ const RAW_PRODUCTS: Product[] = [
   },
   {
     id: "b1",
-    name: "Chocolate's Bouquet",
+    name: "Chocolates Bouquet",
     category: "Bouquets",
     price: 2000,
     description:
@@ -948,7 +948,7 @@ const RAW_PRODUCTS: Product[] = [
   },
   {
     id: "b33",
-    name: " Velvet Chocolate Bouquet",
+    name: "Velvet Chocolate Bouquet",
     category: "Bouquets",
     price: 2500,
     description:
@@ -1001,7 +1001,7 @@ const RAW_PRODUCTS: Product[] = [
   },
   {
     id: "p12d",
-    name: "Custom Wedding Favour's",
+    name: "Custom Wedding Favours",
     category: "Custom Hampers",
     price: 2500,
     description:

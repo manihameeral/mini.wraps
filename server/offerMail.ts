@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { listCoupons, listVisibleDeals } from "./offers.js";
 
-const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const EMAIL = /^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i;
 const FILE = path.join(process.cwd(), "data", "offer-mail.json");
 
 type Store = {
@@ -56,8 +56,8 @@ export function normalizeEmail(email: string) {
 }
 
 export function addSubscriber(email: string) {
-  const normalized = normalizeEmail(email);
-  if (!EMAIL.test(normalized)) return { ok: false as const, error: "Enter a valid email address." };
+  const normalized = isMailbox(email);
+  if (!normalized) return { ok: false as const, error: "Enter a real email address you can open." };
   const store = readStore();
   if (!store.subscribers.includes(normalized)) {
     store.subscribers.push(normalized);
@@ -82,8 +82,32 @@ function mailReady() {
   return Boolean(process.env.RESEND_API_KEY && process.env.OFFERS_FROM_EMAIL);
 }
 
+export function canSendMail() {
+  return mailReady();
+}
+
+export function isMailbox(email: string) {
+  const normalized = normalizeEmail(email);
+  if (!EMAIL.test(normalized) || normalized.includes("..")) return "";
+  const domain = normalized.split("@")[1] ?? "";
+  if (domain === "example.com" || domain === "example.org" || domain === "test.com" || domain.endsWith(".local")) return "";
+  return normalized;
+}
+
 function offerFooter() {
-  return `<p>You are receiving this because you subscribed for exclusive offers.</p>`;
+  return `<p>You are receiving this because you signed in to mini.wraps with this email.</p>`;
+}
+
+function audience(store: Store, extra: string[] = []) {
+  const seen = new Set<string>();
+  const people: string[] = [];
+  for (const raw of [...store.subscribers, ...extra]) {
+    const mailbox = isMailbox(raw);
+    if (!mailbox || seen.has(mailbox)) continue;
+    seen.add(mailbox);
+    people.push(mailbox);
+  }
+  return people;
 }
 
 function dealBlocks(deals: DealNote[]) {
@@ -97,7 +121,7 @@ function dealBlocks(deals: DealNote[]) {
     .join("");
 }
 
-async function sendHtml(to: string, subject: string, html: string) {
+export async function sendShopMail(to: string, subject: string, html: string) {
   const response = await fetch("https://api.resend.com/emails", {
     method: "POST",
     headers: {
@@ -116,26 +140,92 @@ async function sendHtml(to: string, subject: string, html: string) {
   }
 }
 
-async function sendToSubscribers(store: Store, subject: string, html: string): Promise<MailResult> {
-  if (store.subscribers.length === 0) {
-    return { sent: 0, mailReady: mailReady(), note: "Saved. There are no subscribers to email yet." };
+const STATUS_LINES: Record<string, { subject: string; line: string }> = {
+  processing: {
+    subject: "is being checked",
+    line: "We have your order and are checking the payment. It will be confirmed once the payment is accepted.",
+  },
+  confirmed: {
+    subject: "is confirmed",
+    line: "Your order is confirmed and is being prepared.",
+  },
+  delivered: {
+    subject: "was delivered",
+    line: "Your order has been delivered.",
+  },
+  refunded: {
+    subject: "was refunded",
+    line: "Your order has been refunded.",
+  },
+  cancelled: {
+    subject: "was cancelled",
+    line: "Your order has been cancelled.",
+  },
+};
+
+export function orderStatusLetter(status: string, orderId: string) {
+  const copy = STATUS_LINES[status];
+  if (!copy) return null;
+  const href = `${siteUrl()}/orders`;
+  return {
+    subject: `Your mini.wraps order ${orderId} ${copy.subject}`,
+    html: `<p>${escapeHtml(copy.line)}</p><p>Order <strong>${escapeHtml(orderId)}</strong>.</p><p><a href="${href}">See your orders</a></p><p>You are receiving this because this order was placed with this email.</p>`,
+  };
+}
+
+export async function emailOrderStatus(to: string, order: { id: string; status: string }): Promise<string> {
+  const letter = orderStatusLetter(order.status, order.id);
+  const mailbox = isMailbox(to);
+  if (!letter || !mailbox) return "";
+  if (!mailReady()) return "Status saved. Order email is not set up, so the customer was not emailed.";
+  try {
+    await sendShopMail(mailbox, letter.subject, letter.html);
+    return "The customer was emailed.";
+  } catch {
+    return "Status saved. The customer email did not send.";
+  }
+}
+
+export async function emailOrderReceipt(
+  to: string,
+  order: { id: string; total: string; lines: string[] },
+) {
+  const mailbox = isMailbox(to);
+  if (!mailbox || !mailReady()) return false;
+  const items = order.lines.map((line) => `<li>${escapeHtml(line)}</li>`).join("");
+  try {
+    await sendShopMail(
+      mailbox,
+      `Your mini.wraps order ${order.id}`,
+      `<p>Your order <strong>${escapeHtml(order.id)}</strong> is in. Updates go to this email.</p><ul>${items}</ul><p>Total ${escapeHtml(order.total)}.</p>`,
+    );
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function sendToSubscribers(store: Store, subject: string, html: string, extra: string[] = []): Promise<MailResult> {
+  const people = audience(store, extra);
+  if (people.length === 0) {
+    return { sent: 0, mailReady: mailReady(), note: "Saved. No signed-in customer has an email yet." };
   }
   if (!mailReady()) {
-    return { sent: 0, mailReady: false, note: "Saved. Offer email is not set up, so subscribers were not emailed." };
+    return { sent: 0, mailReady: false, note: "Saved. Offer email is not set up, so customers were not emailed." };
   }
   let sent = 0;
   let failed = 0;
-  for (const email of store.subscribers) {
+  for (const email of people) {
     try {
-      await sendHtml(email, subject, html);
+      await sendShopMail(email, subject, html);
       sent += 1;
     } catch {
       failed += 1;
     }
   }
-  if (sent === 0) return { sent: 0, mailReady: true, note: "Saved. The subscriber email did not send." };
-  if (failed > 0) return { sent, mailReady: true, note: `Emailed ${sent} of ${store.subscribers.length} subscribers.` };
-  return { sent, mailReady: true, note: "Subscribers were emailed." };
+  if (sent === 0) return { sent: 0, mailReady: true, note: "Saved. The customer email did not send." };
+  if (failed > 0) return { sent, mailReady: true, note: `Emailed ${sent} of ${people.length} customers.` };
+  return { sent, mailReady: true, note: "Customers were emailed." };
 }
 
 function couponKey(code: string, off: number) {
@@ -157,7 +247,7 @@ function rememberDeal(id: string) {
   }
 }
 
-export async function emailCoupon(coupon: { code: string; off: number }, updated: boolean): Promise<MailResult> {
+export async function emailCoupon(coupon: { code: string; off: number }, updated: boolean, customers: string[] = []): Promise<MailResult> {
   const store = readStore();
   if (!store.couponsSeeded) {
     store.couponsSeeded = true;
@@ -177,20 +267,21 @@ export async function emailCoupon(coupon: { code: string; off: number }, updated
     readStore(),
     subject,
     `<p>${escapeHtml(lead)} Enter it at checkout.</p><p><a href="${href}">Go to checkout</a></p>${offerFooter()}`,
+    customers,
   );
-  if (result.sent > 0 && result.note === "Subscribers were emailed.") rememberCoupon(coupon.code, coupon.off);
+  if (result.sent > 0 && result.note === "Customers were emailed.") rememberCoupon(coupon.code, coupon.off);
   return result;
 }
 
-export async function emailDeal(deal: DealNote, updated: boolean): Promise<MailResult> {
+export async function emailDeal(deal: DealNote, updated: boolean, customers: string[] = []): Promise<MailResult> {
   const subject = updated ? `Updated mini.wraps offer: ${deal.title}` : `New mini.wraps offer: ${deal.title}`;
   const lead = updated ? "An offer was updated at mini.wraps." : "A new offer is ready at mini.wraps.";
-  const result = await sendToSubscribers(readStore(), subject, `<p>${lead}</p>${dealBlocks([deal])}${offerFooter()}`);
-  if (result.sent > 0 && result.note === "Subscribers were emailed.") rememberDeal(deal.id);
+  const result = await sendToSubscribers(readStore(), subject, `<p>${lead}</p>${dealBlocks([deal])}${offerFooter()}`, customers);
+  if (result.sent > 0 && result.note === "Customers were emailed.") rememberDeal(deal.id);
   return result;
 }
 
-export async function announceNewOffers() {
+export async function announceNewOffers(customers: string[] = []) {
   const store = readStore();
   const current = listVisibleDeals();
   const currentIds = current.map((deal) => deal.id);
@@ -214,7 +305,7 @@ export async function announceNewOffers() {
     (coupon) => coupon.active && !store.announcedCoupons.includes(couponKey(coupon.code, coupon.off)),
   );
   const fresh = current.filter((deal) => !store.announced.includes(deal.id));
-  if ((fresh.length === 0 && pendingCoupons.length === 0) || store.subscribers.length === 0) {
+  if ((fresh.length === 0 && pendingCoupons.length === 0) || audience(store, customers).length === 0) {
     return { sent: 0, deals: fresh.length, mailReady: mailReady() };
   }
   if (!mailReady()) {
@@ -228,8 +319,9 @@ export async function announceNewOffers() {
       store,
       pendingCoupons.length === 1 ? `mini.wraps coupon: ${pendingCoupons[0].code}` : `${pendingCoupons.length} mini.wraps coupon codes`,
       `<p>${escapeHtml(listed)}. Enter the code at checkout.</p><p><a href="${siteUrl()}/checkout">Go to checkout</a></p>${offerFooter()}`,
+      customers,
     );
-    if (result.note === "Subscribers were emailed.") {
+    if (result.note === "Customers were emailed.") {
       for (const coupon of pendingCoupons) rememberCoupon(coupon.code, coupon.off);
       sent = result.sent;
     }
@@ -248,8 +340,9 @@ export async function announceNewOffers() {
       readStore(),
       subject,
       `<p>A new offer is ready at mini.wraps.</p>${dealBlocks(notes)}${offerFooter()}`,
+      customers,
     );
-    if (result.note === "Subscribers were emailed.") {
+    if (result.note === "Customers were emailed.") {
       for (const deal of notes) rememberDeal(deal.id);
       sent = result.sent;
     }

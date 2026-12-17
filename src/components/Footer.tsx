@@ -27,17 +27,18 @@ export function StayInTheKnow({ centered = false }: { centered?: boolean }) {
 
   async function subscribe(e: FormEvent) {
     e.preventDefault();
-    if (!saveSubscriber(email)) return;
     const address = email.trim();
     try {
-      await fetch("/api/subscribe", {
+      const response = await fetch("/api/subscribe", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email: address }),
       });
+      if (!response.ok) return;
     } catch {
-      // The address is still kept on this device if the request cannot be sent.
+      return;
     }
+    saveSubscriber(address);
     setDone(true);
     setEmail("");
   }

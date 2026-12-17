@@ -1253,7 +1253,7 @@ export function ShopAssistant() {
       )}
 
       {!open && (
-        <div className="fixed right-3 bottom-24 z-[45] md:right-6 md:bottom-6">
+        <div className="fixed right-3 bottom-28 z-[45] md:right-6 md:bottom-6">
           <button
             type="button"
             aria-label={copy.ask}

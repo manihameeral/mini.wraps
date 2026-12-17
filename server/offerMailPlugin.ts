@@ -1,4 +1,5 @@
 import type { Plugin } from "vite";
+import { signedInEmails } from "./db.js";
 import { addSubscriber, announceNewOffers } from "./offerMail.js";
 
 function readJsonBody(req: NodeJS.ReadableStream): Promise<{ email?: string }> {
@@ -40,7 +41,7 @@ export function offerMailPlugin(): Plugin {
             send(res, result.ok ? 200 : 400, result.ok ? { ok: true } : { error: result.error });
             return;
           }
-          send(res, 200, await announceNewOffers());
+          send(res, 200, await announceNewOffers(signedInEmails()));
         } catch (error) {
           send(res, 502, { error: error instanceof Error ? error.message : "Could not send offer email" });
         }

@@ -1,4 +1,4 @@
-const MODELS = ["gemini-2.5-flash", "gemini-2.0-flash", "gemini-1.5-flash"];
+const MODELS = ["gemini-2.5-flash", "gemini-2.0-flash"];
 
 function numbersIn(text: string) {
   return text.match(/\d[\d,]*/g) ?? [];
@@ -11,9 +11,9 @@ function grounded(lines: string[], facts: string) {
 export async function writeForecastInsights(apiKey: string, facts: unknown): Promise<string[] | null> {
   if (!apiKey) return null;
   const packed = JSON.stringify(facts);
-  const prompt = `You write three short notes for the owner of mini.wraps, a gift shop in Pakistan.
+  const prompt = `You write three sentences for an inventory briefing at mini.wraps, a gift shop in Pakistan.
 
-Use only the figures in this JSON. Do not invent percentages, dates, or products. Name the leading gift, say whether any catalog gift may run short of stock, and say if the history is too short for a seasonal model. Do not copy the reason field word for word. No em dashes. Plain sentences.
+Use only the figures in this JSON. Do not invent percentages, dates, or products. Name the leading item and its share of units sold, state whether projected demand exceeds stock, and state whether the series is long enough for a seasonal model. Formal and precise. Do not copy the reason field word for word. No em dashes. No marketing language.
 
 ${packed}
 
@@ -26,6 +26,7 @@ Return JSON only: {"insights":["...","...","..."]}`;
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },
+          signal: AbortSignal.timeout(12_000),
           body: JSON.stringify({
             contents: [{ role: "user", parts: [{ text: prompt }] }],
             generationConfig: { temperature: 0.2, responseMimeType: "application/json" },

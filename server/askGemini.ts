@@ -204,8 +204,12 @@ Each reason names that gift and says why it fits this customer. Use the recipien
       ? parsed.productIds.filter((id): id is string => typeof id === "string" && allowed.has(id))
       : [];
     const floor = budgetFloor(answers.budget);
+    const cap = budgetCap(answers.budget);
     const chosenIds = [...new Set(productIds)]
-      .filter((id) => (passages.find((passage) => passage.id === id)?.price ?? 0) >= floor)
+      .filter((id) => {
+        const price = passages.find((passage) => passage.id === id)?.price ?? 0;
+        return price >= floor && price <= cap;
+      })
       .slice(0, 2);
     const shopPrices = chosenIds.map((id) => passages.find((passage) => passage.id === id)?.price ?? 0);
     const ideas = alignPrices(

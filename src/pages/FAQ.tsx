@@ -32,7 +32,7 @@ const FAQ_DATA: Section[] = [
       },
       {
         q: "How long does delivery take?",
-        a: "Standard delivery takes 4-5 business days within the city. Same-day delivery may be available on request. Contact us directly.",
+        a: "Standard delivery is estimated at 4 to 5 business days. Same-day delivery happens only when mini.wraps confirms it. Checkout accepts the order when the postal code belongs to that city.",
       },
       {
         q: "Can I cancel or modify my order?",

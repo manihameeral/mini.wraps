@@ -214,12 +214,15 @@ strong {
   display: flex;
   align-items: center;
   justify-content: center;
-  height: 58px;
+  min-height: 52px;
+  padding: 6px 2px 12px;
   color: #2d1b4a;
   font-family: "Caveat", "Segoe Script", cursive;
-  font-size: 26px;
+  font-size: 22px;
   font-weight: 700;
-  line-height: 1;
+  line-height: 1.05;
+  text-align: center;
+  overflow-wrap: break-word;
 }
 
 /* step 1: pick one */

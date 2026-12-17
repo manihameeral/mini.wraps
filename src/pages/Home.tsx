@@ -239,11 +239,11 @@ function handleScroll() {
       </section>
 
       <section className="mb-12 text-center">
-  <p className="mb-8 text-sm text-muted">
+  <p className="mb-8 px-14 text-sm text-muted md:px-0">
     Check our popular gift categories and choose the one for yours
   </p>
 
-  <div className="flex justify-start gap-6 overflow-x-auto px-2 pb-4 sm:justify-center sm:gap-10">
+  <div className="flex justify-start gap-6 overflow-x-auto px-2 pr-16 pb-4 sm:justify-center sm:gap-10 md:pr-2">
     {CATEGORIES.map((cat) => {
       const style = CATEGORY_STYLES[cat] ?? DEFAULT_STYLE;
       return (

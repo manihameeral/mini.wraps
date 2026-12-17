@@ -4,7 +4,7 @@ import { shopFetch } from "./shopApi";
 
 export type CatalogProduct = Product & { stock?: number };
 
-let catalog: CatalogProduct[] = PRODUCTS;
+let catalog: CatalogProduct[] = PRODUCTS.filter((product) => !product.archived);
 const listeners = new Set<() => void>();
 let started = false;
 
@@ -15,7 +15,7 @@ function emit() {
 function applyCatalog(result: Awaited<ReturnType<typeof shopFetch>>) {
   const products = result?.data.products;
   if (!result?.ok || !Array.isArray(products) || products.length === 0) return;
-  catalog = products as CatalogProduct[];
+  catalog = (products as CatalogProduct[]).filter((product) => !product.archived);
   emit();
 }
 

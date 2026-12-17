@@ -95,7 +95,7 @@ export default function CheckoutPage() {
   const { items, subtotal, clear } = useCart();
   const { toast } = useToast();
   const saved = loadDelivery(user?.email);
-  const [email, setEmail] = useState(saved?.email ?? "");
+  const accountEmail = user?.email ?? "";
   const [name, setName] = useState(saved?.name ?? "");
   const [phone, setPhone] = useState(saved?.phone ?? "");
   const [city, setCity] = useState(saved?.city ?? "");
@@ -122,7 +122,7 @@ export default function CheckoutPage() {
   const showPostalAlert = Boolean(postalAlert && (city.trim() || !/^[1-9]\d{4}$/.test(postalCode.trim())));
 
   const finishOrder = async (screenshot: string | null) => {
-    const deliveryEmail = email.trim();
+    const deliveryEmail = accountEmail.trim();
     if (!payment) return;
     setPlacing(true);
     const orderId = makeOrderId();
@@ -222,7 +222,7 @@ export default function CheckoutPage() {
   };
 
   const handlePlaceOrder = () => {
-    const deliveryEmail = email.trim();
+    const deliveryEmail = accountEmail.trim();
     if (!name.trim() || !deliveryEmail.includes("@") || !phone.trim() || !city.trim() || !postalCode.trim() || !address.trim()) {
       toast("Please fill in all delivery details.", "error");
       return;
@@ -322,12 +322,13 @@ export default function CheckoutPage() {
             <Field label="Email">
               <input
                 className={FIELD}
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="name@email.com"
+                value={accountEmail}
+                readOnly
+                placeholder="Sign in to use your email"
                 inputMode="email"
-                autoComplete="off"
+                autoComplete="email"
               />
+              <p className="mt-1 text-xs text-muted">Order updates go to the email you signed in with.</p>
             </Field>
             <Field label="Full name">
               <input

@@ -52,14 +52,10 @@ useEffect(() => {
   const lastBrandTap = useRef(0);
 
   const onBrand = () => {
-    if (pathname !== "/") {
-      navigate("/");
-      return;
-    }
     const now = Date.now();
-    if (now - lastBrandTap.current < 350) return;
+    if (now - lastBrandTap.current < 180) return;
     lastBrandTap.current = now;
-    const recent = [...brandTaps.current.filter((tap) => now - tap < 5000), now];
+    const recent = [...brandTaps.current.filter((tap) => now - tap < 2500), now];
     brandTaps.current = recent;
     if (recent.length < 4) return;
     brandTaps.current = [];

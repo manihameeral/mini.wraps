@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useAuth, type GoogleProfile } from "../context/AuthContext";
+import { useAuth } from "../context/AuthContext";
 
 interface TokenResponse {
   access_token?: string;
@@ -94,15 +94,7 @@ export function GoogleAuthButton({
       return;
     }
     try {
-      const res = await fetch("https://www.googleapis.com/oauth2/v3/userinfo", {
-        headers: { Authorization: `Bearer ${accessToken}` },
-      });
-      if (!res.ok) {
-        onError("Could not read your Google account.");
-        return;
-      }
-      const info = (await res.json()) as GoogleProfile;
-      const err = await loginWithGoogle(info);
+      const err = await loginWithGoogle(accessToken);
       if (err) onError(err);
     } catch {
       onError("Could not reach Google. Try again.");

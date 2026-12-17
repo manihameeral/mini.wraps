@@ -108,6 +108,7 @@ export function AIRecommendationCard({
             ))}
           </ul>
 
+          {(isShopGift || pick.contents.length > 0) && (
           <div className="mt-6 flex flex-wrap gap-3">
             {isShopGift && (
               <button
@@ -137,14 +138,15 @@ export function AIRecommendationCard({
               Customize this gift
             </button>
           </div>
+          )}
 
           {options.length > 1 && (
             <div className="mt-8">
               <p className="text-[11px] font-medium tracking-[0.16em] text-muted uppercase">Also considered</p>
               <div className="mt-3 flex flex-col gap-3">
-                {options.map((opt, index) => (
+                {options.map((opt, index) => index === pickIndex ? null : (
                   <button
-                    key={`${opt.giftName}-${index}`}
+                    key={`${opt.productId ?? opt.giftName}-${index}`}
                     type="button"
                     onClick={() => choose(index)}
                     className={`flex items-center justify-between gap-3 rounded-2xl border bg-surface px-4 py-4 text-left text-sm ${

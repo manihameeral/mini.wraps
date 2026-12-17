@@ -14,14 +14,22 @@ export function clearAuthToken() {
   localStorage.removeItem(TOKEN_KEY);
 }
 
-export async function shopFetch(action: string, body?: Record<string, unknown>): Promise<ShopResult | null> {
+export async function shopFetch(
+  action: string,
+  body?: Record<string, unknown>,
+  search?: Record<string, string>,
+): Promise<ShopResult | null> {
   const headers: Record<string, string> = {};
   const token = authToken();
   if (token) headers.Authorization = `Bearer ${token}`;
   const method = body ? "POST" : "GET";
   if (body) headers["Content-Type"] = "application/json";
+  const params = new URLSearchParams({ action });
+  if (search) {
+    for (const [key, value] of Object.entries(search)) params.set(key, value);
+  }
   try {
-    const response = await fetch(`/api/shop?action=${encodeURIComponent(action)}`, {
+    const response = await fetch(`/api/shop?${params.toString()}`, {
       method,
       headers,
       body: body ? JSON.stringify({ action, ...body }) : undefined,
