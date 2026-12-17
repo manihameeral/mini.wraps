@@ -47,8 +47,13 @@ function readStore(): Store {
 }
 
 function writeStore(store: Store) {
-  fs.mkdirSync(path.dirname(FILE), { recursive: true });
-  fs.writeFileSync(FILE, JSON.stringify(store, null, 2));
+  try {
+    fs.mkdirSync(path.dirname(FILE), { recursive: true });
+    fs.writeFileSync(FILE, JSON.stringify(store, null, 2));
+  } catch {
+    return false;
+  }
+  return true;
 }
 
 export function normalizeEmail(email: string) {
