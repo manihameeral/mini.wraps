@@ -624,12 +624,15 @@ export default function AdminPage() {
             <div className="grid grid-cols-2 gap-8 sm:grid-cols-4">
               <Count label="Gifts" value={String(summary.products)} />
               <Count label="In stock" value={String(summary.stock)} />
-              <Count label="Orders" value={String(todayOrders.length)} />
+              <Count label="Orders" value={String(orders.length)} />
               <Count label="Customers" value={String(summary.customers)} />
             </div>
-            <h2 className="mt-10 font-display text-lg font-bold">Today's orders</h2>
-            <OrderTable orders={todayOrders} onOpen={setOpenOrder} />
-            {todayOrders.length === 0 && <p className="mt-6 text-sm text-muted">No orders today.</p>}
+            <h2 className="mt-10 font-display text-lg font-bold">Orders</h2>
+            <p className="mt-1 text-sm text-muted">
+              {todayOrders.length === 0 ? "No orders today." : `${todayOrders.length} placed today.`}
+            </p>
+            <OrderList orders={orders} onOpen={setOpenOrder} />
+            {orders.length === 0 && <p className="mt-6 text-sm text-muted">No orders yet.</p>}
           </section>
         )}
 
@@ -1284,9 +1287,41 @@ function OrdersDesk({ orders, onOpen }: { orders: AdminOrder[]; onOpen: (id: str
           <option value="cancelled">Cancelled</option>
         </select>
       </div>
-      <OrderTable orders={shown} onOpen={onOpen} />
+      <OrderList orders={shown} onOpen={onOpen} />
       {shown.length === 0 && <p className="mt-6 text-sm text-muted">No orders for that status.</p>}
     </section>
+  );
+}
+
+function OrderList({ orders, onOpen }: { orders: AdminOrder[]; onOpen: (id: string) => void }) {
+  if (orders.length === 0) return null;
+  return (
+    <>
+      <ul className="mt-4 space-y-3 md:hidden">
+        {orders.map((order) => (
+          <li key={order.id}>
+            <button
+              type="button"
+              onClick={() => onOpen(order.id)}
+              className="w-full rounded-2xl border border-border bg-surface px-4 py-3 text-left"
+            >
+              <span className="flex items-center justify-between gap-3">
+                <span className="font-semibold">{shortOrder(order.id)}</span>
+                <span className="font-semibold">{formatRs(order.total)}</span>
+              </span>
+              <span className="mt-1 block truncate text-sm">{order.deliveryName}</span>
+              <span className="mt-2 flex items-center justify-between gap-3 text-xs text-muted">
+                <span>{when(order.placedAt)}</span>
+                <StatusMark status={order.status} />
+              </span>
+            </button>
+          </li>
+        ))}
+      </ul>
+      <div className="hidden md:block">
+        <OrderTable orders={orders} onOpen={onOpen} />
+      </div>
+    </>
   );
 }
 
