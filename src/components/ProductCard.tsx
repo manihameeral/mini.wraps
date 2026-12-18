@@ -105,9 +105,7 @@ function ProductPhoto({ product, square }: { product: Product; square?: boolean 
   );
 }
 
-const HOLD_MS = 1500;
-
-function holdOnThisScreen() {
+function tapFocusOnThisScreen() {
   return window.matchMedia("(max-width: 1023px), (pointer: coarse)").matches;
 }
 
@@ -121,29 +119,21 @@ export function ProductCard({
   fromCategory?: Category;
 }) {
   const cardRef = useRef<HTMLAnchorElement>(null);
-  const timer = useRef<number | undefined>(undefined);
-  const suppressClick = useRef(false);
-  const holding = useRef(false);
-
-  useEffect(() => () => window.clearTimeout(timer.current), []);
 
   useEffect(() => {
     const onDown = (event: PointerEvent) => {
-      if (!holding.current) return;
-      if (cardRef.current?.contains(event.target as Node)) return;
-      releaseHold();
+      const card = cardRef.current;
+      if (!card?.classList.contains("is-held")) return;
+      if (card.contains(event.target as Node)) return;
+      card.classList.remove("is-held");
+      card.parentElement?.classList.remove("is-held");
+      if (!document.querySelector(".stage-card.is-held")) {
+        card.closest(".stage-focus")?.classList.remove("is-staging");
+      }
     };
     document.addEventListener("pointerdown", onDown);
     return () => document.removeEventListener("pointerdown", onDown);
   }, []);
-
-  function releaseHold() {
-    const card = cardRef.current;
-    card?.classList.remove("is-held");
-    card?.parentElement?.classList.remove("is-held");
-    card?.closest(".stage-focus")?.classList.remove("is-staging");
-    holding.current = false;
-  }
 
   function stageHold() {
     const card = cardRef.current;
@@ -153,31 +143,6 @@ export function ProductCard({
     card.classList.add("is-held");
     if (card.parentElement?.classList.contains("stage-card")) card.parentElement.classList.add("is-held");
     card.closest(".stage-focus")?.classList.add("is-staging");
-    holding.current = true;
-    suppressClick.current = true;
-  }
-
-  function onPointerDown(event: React.PointerEvent) {
-    if (!holdOnThisScreen()) return;
-    if (event.pointerType === "mouse" && event.button !== 0) return;
-    const startX = event.clientX;
-    const startY = event.clientY;
-    const stop = () => {
-      window.clearTimeout(timer.current);
-      window.removeEventListener("pointermove", move);
-      window.removeEventListener("pointerup", stop);
-      window.removeEventListener("pointercancel", stop);
-    };
-    const move = (ev: PointerEvent) => {
-      if (Math.hypot(ev.clientX - startX, ev.clientY - startY) > 12) stop();
-    };
-    window.addEventListener("pointermove", move);
-    window.addEventListener("pointerup", stop);
-    window.addEventListener("pointercancel", stop);
-    timer.current = window.setTimeout(() => {
-      stop();
-      stageHold();
-    }, HOLD_MS);
   }
 
   return (
@@ -185,14 +150,14 @@ export function ProductCard({
       ref={cardRef}
       to={`/product/${product.id}`}
       state={{ fromCategory }}
-      onPointerDown={onPointerDown}
       onClick={(event) => {
-        if (!suppressClick.current) return;
+        if (!tapFocusOnThisScreen()) return;
+        if (cardRef.current?.classList.contains("is-held")) return;
         event.preventDefault();
-        suppressClick.current = false;
+        stageHold();
       }}
       onContextMenu={(event) => {
-        if (holdOnThisScreen()) event.preventDefault();
+        if (tapFocusOnThisScreen()) event.preventDefault();
       }}
       className={
         editorial
