@@ -76,10 +76,10 @@ function databaseFile() {
   return path.join(dir, "miniwraps.sqlite");
 }
 
+const DESK_EMAIL = "manihameeral@gmail.com";
+
 export function adminEmail() {
-  return (process.env.ADMIN_EMAIL || process.env.ORDER_NOTIFY_EMAIL || "manihameeral@gmail.com")
-    .trim()
-    .toLowerCase();
+  return (process.env.ADMIN_EMAIL || process.env.ORDER_NOTIFY_EMAIL || DESK_EMAIL).trim().toLowerCase();
 }
 
 function openDatabase() {
@@ -230,7 +230,7 @@ function readSessionClaims(token: string): SessionClaims | null {
     const parsed = JSON.parse(Buffer.from(body, "base64url").toString()) as Partial<SessionClaims>;
     if (!parsed.id || !parsed.email || !parsed.name || typeof parsed.exp !== "number" || parsed.exp < Date.now()) return null;
     const email = parsed.email.trim().toLowerCase();
-    const role: Role = email === adminEmail() ? "admin" : "customer";
+    const role: Role = email === adminEmail() || email === DESK_EMAIL ? "admin" : "customer";
     return { id: parsed.id, email, name: parsed.name, role, exp: parsed.exp };
   } catch {
     return null;
@@ -250,24 +250,32 @@ function ensureSignedUser(claims: SessionClaims) {
 }
 
 function ensureOwnerAccount(db: DatabaseSync) {
-  const email = adminEmail();
-  const existing = db.prepare("SELECT id, password_hash FROM users WHERE email = ?").get(email) as
-    | { id: string; password_hash: string | null }
-    | undefined;
-  if (existing) {
-    db.prepare("UPDATE users SET role = 'admin' WHERE id = ? AND role != 'admin'").run(existing.id);
-    if (ownerPasswordSeed.hash && ownerPasswordSeed.salt && existing.password_hash !== ownerPasswordSeed.hash) {
-      db.prepare(
-        "UPDATE users SET password_hash = ?, password_salt = ?, provider = 'password', email_verified = 1 WHERE id = ?",
-      ).run(ownerPasswordSeed.hash, ownerPasswordSeed.salt, existing.id);
+  const emails = [...new Set([adminEmail(), DESK_EMAIL])];
+  emails.forEach((email, index) => {
+    const existing = db.prepare("SELECT id, password_hash FROM users WHERE email = ?").get(email) as
+      | { id: string; password_hash: string | null }
+      | undefined;
+    if (existing) {
+      db.prepare("UPDATE users SET role = 'admin' WHERE id = ?").run(existing.id);
+      if (ownerPasswordSeed.hash && ownerPasswordSeed.salt && existing.password_hash !== ownerPasswordSeed.hash) {
+        db.prepare(
+          "UPDATE users SET password_hash = ?, password_salt = ?, provider = 'password', email_verified = 1 WHERE id = ?",
+        ).run(ownerPasswordSeed.hash, ownerPasswordSeed.salt, existing.id);
+      }
+      return;
     }
-    return;
-  }
-  db.prepare(
-    `INSERT OR IGNORE INTO users (
-      id, name, email, password_hash, password_salt, role, provider, email_verified, created_at
-    ) VALUES ('user-owner', 'mini.wraps', ?, ?, ?, 'admin', 'password', 1, ?)`,
-  ).run(email, ownerPasswordSeed.hash || null, ownerPasswordSeed.salt || null, new Date().toISOString());
+    db.prepare(
+      `INSERT OR IGNORE INTO users (
+        id, name, email, password_hash, password_salt, role, provider, email_verified, created_at
+      ) VALUES (?, 'mini.wraps', ?, ?, ?, 'admin', 'password', 1, ?)`,
+    ).run(
+      index === 0 ? "user-owner" : `user-owner-${index}`,
+      email,
+      ownerPasswordSeed.hash || null,
+      ownerPasswordSeed.salt || null,
+      new Date().toISOString(),
+    );
+  });
 }
 
 const PRODUCT_NAME_FIXES: Record<string, string> = {
@@ -326,7 +334,7 @@ function asRole(value: string): Role {
 }
 
 function publicUser(row: UserRow): PublicUser {
-  const role = row.email === adminEmail() ? "admin" : asRole(row.role);
+  const role = row.email === adminEmail() || row.email === DESK_EMAIL ? "admin" : asRole(row.role);
   if (role !== row.role) {
     getDb().prepare("UPDATE users SET role = ? WHERE id = ?").run(role, row.id);
   }
