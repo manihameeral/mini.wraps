@@ -54,7 +54,10 @@ export default function ShopPage() {
   return (
     <div>
       <h1 className="mb-3.5 font-display text-[26px] font-bold tracking-tight text-ink">Our Collection</h1>
-      <div className="mb-5 flex max-w-full flex-wrap gap-2 pb-1 md:flex-nowrap md:overflow-x-auto md:[-ms-overflow-style:none] md:[scrollbar-width:none] md:[&::-webkit-scrollbar]:hidden">
+      <div
+        data-lenis-prevent
+        className="mb-5 flex w-full min-w-0 flex-nowrap gap-2 overflow-x-auto overscroll-x-contain pb-1 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+      >
         {(["All", ...CATEGORIES, "Deals"] as const).map((cat) => {
           const Icon = ICONS[cat] ?? Gift;
           const isActive = active === cat;

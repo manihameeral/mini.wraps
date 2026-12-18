@@ -541,17 +541,13 @@ strong {
 }
 
 .card-reveal {
-  opacity: 1;
-  transform: none;
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(8px);
   transition: opacity 0.35s ease, transform 0.35s ease;
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .card-reveal {
-    opacity: 0;
-    pointer-events: none;
-    transform: translateY(8px);
-  }
   .stage-card:hover .card-reveal,
   .stage-card:focus-within .card-reveal {
     opacity: 1;
