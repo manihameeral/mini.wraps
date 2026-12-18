@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
-import { ChartLine, ClipboardList, Gift, LayoutDashboard, Menu, Package, Tag, Users, X, type LucideIcon } from "lucide-react";
+import { ChartLine, ClipboardList, Gift, LayoutDashboard, LogOut, Menu, Package, Tag, Users, X, type LucideIcon } from "lucide-react";
 import { CATEGORIES, type Category } from "../data/products";
 import { EMAIL_CODE_NEEDED, useAuth } from "../context/AuthContext";
 import { refreshCatalog, type CatalogProduct } from "../lib/catalog";
@@ -344,7 +344,7 @@ function OwnerLock({ notice }: { notice?: string }) {
 }
 
 export default function AdminPage() {
-  const { user, loading } = useAuth();
+  const { user, loading, logout } = useAuth();
   const [section, setSection] = useState<Section>("overview");
   const [summary, setSummary] = useState<Summary | null>(null);
   const [products, setProducts] = useState<CatalogProduct[]>([]);
@@ -599,9 +599,27 @@ export default function AdminPage() {
             </div>
           ))}
         </nav>
-        <Link to="/" className="px-4 py-4 text-sm font-medium text-primary">
-          Back to shop
-        </Link>
+        <div className="border-t border-border px-2.5 py-3">
+          <Link
+            to="/"
+            onClick={() => setMenuOpen(false)}
+            className="flex w-full items-center rounded-xl px-2.5 py-2.5 text-sm font-medium text-primary hover:bg-secondary/60"
+          >
+            Back to shop
+          </Link>
+          <button
+            type="button"
+            onClick={() => {
+              if (!window.confirm("Are you sure you want to sign out?")) return;
+              setMenuOpen(false);
+              void logout();
+            }}
+            className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2.5 text-left text-sm font-medium text-danger hover:bg-danger/10"
+          >
+            <LogOut size={16} />
+            Sign out
+          </button>
+        </div>
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">
@@ -935,13 +953,6 @@ const CARD_PERIODS: Array<{ id: SalesPeriod; label: string }> = [
   { id: "month", label: "Monthly" },
 ];
 
-function bookDate(value: string | null) {
-  if (!value) return "";
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return "";
-  return date.toLocaleDateString("en-PK", { day: "numeric", month: "short" });
-}
-
 function ForecastView({
   forecast,
   period,
@@ -986,9 +997,6 @@ function ForecastView({
   const weekdayPeak = Math.max(1, ...WEEKDAYS.map((day) => weekdayMap.get(day) ?? 0));
   const busiest = WEEKDAYS.reduce((best, day) => ((weekdayMap.get(day) ?? 0) > (weekdayMap.get(best) ?? 0) ? day : best), WEEKDAYS[0]);
   const busiestUnits = weekdayMap.get(busiest) ?? 0;
-  const opened = bookDate(forecast.from);
-  const closed = bookDate(forecast.to);
-  const span = opened && closed ? `${opened} – ${closed}` : "not yet recorded";
   const measures = [
     ["Units sold", String(forecast.units)],
     ["Orders", String(forecast.orders ?? 0)],
@@ -1016,15 +1024,12 @@ function ForecastView({
             </dl>
           </div>
         </div>
-        <p className="border-t border-white/10 px-6 py-3 text-xs text-[#c4a8dc] sm:px-8">
-          {span === "not yet recorded" ? "No sales in this period" : `From ${span}`}
-        </p>
       </header>
 
       <div className="rounded-3xl border border-border bg-surface px-5 py-5 sm:px-6">
         <div className="flex flex-wrap items-baseline justify-between gap-3">
           <h2 className="font-display text-base font-semibold">Sales forecast</h2>
-          <p className="text-xs text-muted">{forecast.method}</p>
+          {period === "today" && <p className="text-xs text-muted">{forecast.method}</p>}
         </div>
         <p className="mt-2 max-w-2xl text-sm leading-6 text-muted">{forecast.modelNote}</p>
         <dl className="mt-4 grid gap-4 sm:grid-cols-2">

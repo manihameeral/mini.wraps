@@ -1320,7 +1320,7 @@ function projectSeries(values: number[], horizon: number) {
 function horizonFor(period: SalesPeriod) {
   if (period === "today") return 1;
   if (period === "week") return 7;
-  if (period === "year") return 90;
+  if (period === "year") return 365;
   return 30;
 }
 
@@ -1346,7 +1346,7 @@ function periodBounds(period: SalesPeriod, now = new Date()) {
   } else if (period === "month") {
     start.setDate(1);
   } else if (period === "year") {
-    start.setMonth(0, 1);
+    start.setDate(start.getDate() - 364);
   }
   return { start, end };
 }
@@ -1370,10 +1370,10 @@ function salesPeriodCopy(period: SalesPeriod) {
   }
   if (period === "year") {
     return {
-      label: "This year",
-      when: "this year",
+      label: "Last 365 days",
+      when: "in the last 365 days",
       series: "By month",
-      reason: "Figures are recorded sales for this year. Cancelled and refunded orders are excluded.",
+      reason: "Figures are recorded sales for the last 365 days. Cancelled and refunded orders are excluded.",
     };
   }
   return {
@@ -1403,11 +1403,17 @@ function salesSeries(
     });
   }
   if (period === "year") {
-    const last = end.getMonth();
-    return Array.from({ length: last + 1 }, (_, month) => ({
-      label: MONTHS[month].slice(0, 3),
-      quantity: byMonth.get(String(month)) ?? 0,
-    }));
+    const points: Array<{ label: string; quantity: number }> = [];
+    const cursor = new Date(start.getFullYear(), start.getMonth(), 1);
+    const last = new Date(end.getFullYear(), end.getMonth(), 1);
+    while (cursor <= last) {
+      points.push({
+        label: cursor.toLocaleDateString("en-PK", { month: "short" }),
+        quantity: byMonth.get(`${cursor.getFullYear()}-${cursor.getMonth()}`) ?? 0,
+      });
+      cursor.setMonth(cursor.getMonth() + 1);
+    }
+    return points;
   }
   const days: Array<{ label: string; quantity: number }> = [];
   const cursor = startOfDay(start);
@@ -1454,7 +1460,6 @@ export function demandForecast(token: string, period: SalesPeriod = "month") {
   const trainUnits = new Map<string, number>();
   const soldPrices: number[] = [];
   const trainProduct = new Map<string, Map<string, number>>();
-  const times: number[] = [];
   let trainEarliest = Number.POSITIVE_INFINITY;
   let units = 0;
   let revenue = 0;
@@ -1487,10 +1492,9 @@ export function demandForecast(token: string, period: SalesPeriod = "month") {
       const occasion = shelfName(product, item.name, dealTitles);
       units += qty;
       revenue += lineRevenue;
-      times.push(at.getTime());
       tally(byDay, `${at.getFullYear()}-${at.getMonth()}-${at.getDate()}`, qty);
       tally(byHour, String(at.getHours()), qty);
-      tally(byMonth, String(at.getMonth()), qty);
+      tally(byMonth, `${at.getFullYear()}-${at.getMonth()}`, qty);
       tally(months, MONTHS[at.getMonth()], qty);
       tally(weekdays, WEEKDAYS[at.getDay()], qty);
       tally(seasons, seasonName(at.getMonth()), qty);
@@ -1510,7 +1514,6 @@ export function demandForecast(token: string, period: SalesPeriod = "month") {
     }
   }
 
-  const earliest = times.length ? Math.min(...times) : 0;
   const rows = [...grouped.values()]
     .map((product) => ({
       ...product,
@@ -1604,8 +1607,8 @@ export function demandForecast(token: string, period: SalesPeriod = "month") {
     lines: rows.length,
     days,
     insights,
-    from: times.length ? new Date(earliest).toISOString() : null,
-    to: times.length ? new Date(Math.max(...times)).toISOString() : null,
+    from: start.toISOString(),
+    to: end.toISOString(),
     months: share(months),
     weekdays: share(weekdays),
     seasons: share(seasons),
