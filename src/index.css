@@ -566,7 +566,7 @@ strong {
     opacity: 1;
     filter: none;
     box-shadow: 0 16px 36px rgba(45, 27, 74, 0.16);
-    animation: product-poses 0.7s cubic-bezier(0.22, 0.9, 0.28, 1) forwards;
+    transform: translateY(-6px) scale(1.04);
   }
 }
 
@@ -581,7 +581,7 @@ strong {
   opacity: 1;
   filter: none;
   box-shadow: 0 16px 36px rgba(45, 27, 74, 0.16);
-  animation: product-poses 0.7s cubic-bezier(0.22, 0.9, 0.28, 1) forwards;
+  transform: translateY(-6px) scale(1.04);
 }
 .stage-card.is-held .card-reveal {
   opacity: 1;
@@ -622,13 +622,6 @@ strong {
 }
 .wish-burst { animation: wish-burst 0.55s cubic-bezier(0.22, 0.9, 0.28, 1); }
 .wish-out { animation: wish-out 0.42s cubic-bezier(0.22, 0.9, 0.28, 1); }
-
-@keyframes product-poses {
-  0% { transform: scale(0.97); }
-  32% { transform: translateY(6px) scale(1.05, 0.92); }
-  64% { transform: translateY(-14px) scale(0.97, 1.08); }
-  100% { transform: translateY(-6px) scale(1.04); }
-}
 
 @media (prefers-reduced-motion: reduce) {
   .perk-truck, .perk-clock, .perk-pack, .perk-ring, .chip-in, .cart-squash, .stage-card, .cart-panel, .cart-follow, .wish-burst, .wish-out { animation: none !important; }
