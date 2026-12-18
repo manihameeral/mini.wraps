@@ -1286,6 +1286,14 @@ function fitLine(values: number[]) {
   return { intercept, slope };
 }
 
+function middlePrice(values: number[]) {
+  if (values.length === 0) return 0;
+  const sorted = [...values].sort((a, b) => a - b);
+  const mid = Math.floor(sorted.length / 2);
+  if (sorted.length % 2 === 0) return (sorted[mid - 1] + sorted[mid]) / 2;
+  return sorted[mid];
+}
+
 function projectSeries(values: number[], horizon: number) {
   if (values.length === 0 || horizon <= 0) return { total: 0, usedMean: true };
   const mean = values.reduce((sum, value) => sum + value, 0) / values.length;
@@ -1436,7 +1444,7 @@ export function demandForecast(token: string, period: SalesPeriod = "month") {
   const byHour = new Map<string, number>();
   const byMonth = new Map<string, number>();
   const trainUnits = new Map<string, number>();
-  const trainRevenue = new Map<string, number>();
+  const soldPrices: number[] = [];
   const trainProduct = new Map<string, Map<string, number>>();
   const times: number[] = [];
   let trainEarliest = Number.POSITIVE_INFINITY;
@@ -1459,7 +1467,7 @@ export function demandForecast(token: string, period: SalesPeriod = "month") {
       const key = product?.id || `custom:${item.name}`;
       const lineRevenue = Math.max(0, Math.round(Number(item.price) || 0)) * qty;
       tally(trainUnits, dayKey, qty);
-      tally(trainRevenue, dayKey, lineRevenue);
+      for (let copy = 0; copy < qty; copy += 1) soldPrices.push(Math.max(0, Math.round(Number(item.price) || 0)));
       const productDays = trainProduct.get(key) ?? new Map<string, number>();
       tally(productDays, dayKey, qty);
       trainProduct.set(key, productDays);
@@ -1519,11 +1527,8 @@ export function demandForecast(token: string, period: SalesPeriod = "month") {
     cursor.setDate(cursor.getDate() + 1);
   }
   const seriesUnits = dayKeys.map((key) => trainUnits.get(key) ?? 0);
-  const seriesRevenue = dayKeys.map((key) => trainRevenue.get(key) ?? 0);
   const unitProjection = projectSeries(seriesUnits, horizon);
-  const revenueProjection = projectSeries(seriesRevenue, horizon);
   const predictedUnits = unitProjection.total;
-  const predictedRevenue = revenueProjection.total;
   const trainedDays = dayKeys.length;
   const model = unitProjection.usedMean ? "Daily average" : "Linear regression";
   const scored = rows.map((product) => {
@@ -1538,6 +1543,13 @@ export function demandForecast(token: string, period: SalesPeriod = "month") {
       short: product.stock !== null && predicted > product.stock,
     };
   });
+  const fromProducts = scored.reduce(
+    (sum, product) => sum + product.predicted * Math.max(0, Math.round(product.price || 0)),
+    0,
+  );
+  const predictedRevenue = fromProducts > 0
+    ? Math.round(fromProducts)
+    : Math.round(predictedUnits * middlePrice(soldPrices));
   const forecastUnits = predictedUnits;
   const short = scored.filter((product) => product.short);
   const custom = rows.filter((product) => product.stock === null);

@@ -320,7 +320,6 @@ function OwnerLock({ notice }: { notice?: string }) {
             label="Password"
             value={password}
             onChange={(event) => setPassword(event.target.value)}
-            placeholder="Account password"
             name="password"
             autoComplete="current-password"
           />
@@ -355,7 +354,7 @@ export default function AdminPage() {
   const [quotePrice, setQuotePrice] = useState<Record<string, string>>({});
   const [quoteNote, setQuoteNote] = useState<Record<string, string>>({});
   const [forecast, setForecast] = useState<Forecast | null>(null);
-  const [salesPeriod, setSalesPeriod] = useState<SalesPeriod>("month");
+  const [salesPeriod, setSalesPeriod] = useState<SalesPeriod>("today");
   const [gate, setGate] = useState("");
   const [query, setQuery] = useState("");
   const [draft, setDraft] = useState<Draft | null>(null);
@@ -624,15 +623,12 @@ export default function AdminPage() {
             <div className="grid grid-cols-2 gap-8 sm:grid-cols-4">
               <Count label="Gifts" value={String(summary.products)} />
               <Count label="In stock" value={String(summary.stock)} />
-              <Count label="Orders" value={String(orders.length)} />
+              <Count label="Orders" value={String(todayOrders.length)} />
               <Count label="Customers" value={String(summary.customers)} />
             </div>
-            <h2 className="mt-10 font-display text-lg font-bold">Orders</h2>
-            <p className="mt-1 text-sm text-muted">
-              {todayOrders.length === 0 ? "No orders today." : `${todayOrders.length} placed today.`}
-            </p>
-            <OrderList orders={orders} onOpen={setOpenOrder} />
-            {orders.length === 0 && <p className="mt-6 text-sm text-muted">No orders yet.</p>}
+            <h2 className="mt-10 font-display text-lg font-bold">Today's orders</h2>
+            <OrderList orders={todayOrders} onOpen={setOpenOrder} />
+            {todayOrders.length === 0 && <p className="mt-6 text-sm text-muted">No orders today.</p>}
           </section>
         )}
 
@@ -810,7 +806,7 @@ export default function AdminPage() {
         {section === "offers" && <OffersDesk />}
 
         {section === "orders" && (
-          <OrdersDesk orders={orders} onOpen={setOpenOrder} />
+          <OrdersDesk orders={todayOrders} onOpen={setOpenOrder} />
         )}
 
         {section === "forecast" && <ForecastView forecast={forecast} period={salesPeriod} onPeriod={setSalesPeriod} />}
@@ -1128,6 +1124,7 @@ function ForecastView({
                 <th className="px-3 py-2 text-right font-medium">Units sold</th>
                 <th className="px-3 py-2 text-right font-medium">Revenue</th>
                 <th className="px-3 py-2 text-right font-medium">Predicted</th>
+                <th className="px-3 py-2 text-right font-medium">Predicted revenue</th>
                 <th className="px-3 py-2 text-right font-medium">Stock</th>
               </tr>
             </thead>
@@ -1139,6 +1136,7 @@ function ForecastView({
                   <td className="px-3 py-3 text-right tabular-nums">{product.sold}</td>
                   <td className="px-3 py-3 text-right tabular-nums">{formatRs(product.revenue ?? 0)}</td>
                   <td className="px-3 py-3 text-right tabular-nums">{product.predicted ?? product.forecast}</td>
+                  <td className="px-3 py-3 text-right tabular-nums">{formatRs(Math.round((product.predicted ?? product.forecast) * (product.price || 0)))}</td>
                   <td className={`px-3 py-3 text-right tabular-nums ${product.short ? "font-semibold text-accent" : ""}`}>{product.stock === null ? "—" : product.stock}</td>
                 </tr>
               ))}
