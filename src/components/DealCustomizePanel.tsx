@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Check, Minus, Plus, X } from "lucide-react";
+import { AddToCartButton } from "./AddToCartButton";
 import type { CartKey, Deal, DealField } from "../data/deals";
 
 // Panel kahan se shuru ho. Number chhota = panel lamba, bara = panel chhota.
@@ -147,11 +148,6 @@ export function DealCustomizePanel({ open, onClose, deal, onConfirm }: Props) {
       }
     }
     return lines;
-  }
-
-  function confirm() {
-    onConfirm?.(buildLines());
-    onClose();
   }
 
   function renderField(f: DealField): ReactNode {
@@ -486,13 +482,13 @@ export function DealCustomizePanel({ open, onClose, deal, onConfirm }: Props) {
                 Next
               </button>
             ) : (
-              <button
-                type="button"
-                onClick={confirm}
-                className="flex-1 rounded-full bg-accent px-6 py-3 text-sm font-semibold text-white shadow-[0_8px_20px_rgba(225,90,58,0.28)] transition hover:brightness-110"
+              <AddToCartButton
+                onAdd={() => onConfirm?.(buildLines())}
+                onSettled={onClose}
+                className="flex-1 rounded-full bg-accent px-6 py-3 text-sm font-semibold text-white shadow-[0_8px_20px_rgba(225,90,58,0.28)] hover:brightness-110"
               >
                 Add to cart
-              </button>
+              </AddToCartButton>
             )}
           </div>
         </div>

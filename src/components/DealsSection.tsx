@@ -67,12 +67,12 @@ export function DealsSection() {
         )}
       </div>
 
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
+      <div className="stage-focus grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
         {deals.map((deal) => (
           <Link
             key={deal.id}
             to={`/deal/${deal.id}`}
-            className="group overflow-hidden rounded-3xl bg-surface transition duration-300 hover:-translate-y-1 hover:shadow-lg"
+            className="stage-card group overflow-hidden rounded-3xl bg-surface"
           >
             <div className="relative aspect-[4/3] overflow-hidden bg-secondary">
               <img

@@ -1,9 +1,83 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
 import { Gift, Minus, Plus, Trash2, X } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import { useCart, type CartItem } from "../context/CartContext";
 import { formatRs } from "../lib/cn";
+
+function useCursorFollow() {
+  const reduce = useRef(false);
+  const rowPos = useRef({ x: 0, y: 0 });
+  const trailPos = useRef({ x: 0, y: 0 });
+  const target = useRef({ x: 0, y: 0 });
+  const frame = useRef(0);
+  const [, setFrame] = useState(0);
+
+  useEffect(() => {
+    reduce.current = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    return () => cancelAnimationFrame(frame.current);
+  }, []);
+
+  const loop = () => {
+    target.current.x *= 0.92;
+    target.current.y *= 0.92;
+    rowPos.current.x += (target.current.x - rowPos.current.x) * 0.16;
+    rowPos.current.y += (target.current.y - rowPos.current.y) * 0.16;
+    trailPos.current.x += (target.current.x * 1.2 - trailPos.current.x) * 0.08;
+    trailPos.current.y += (target.current.y * 1.2 - trailPos.current.y) * 0.08;
+    const settled =
+      Math.abs(rowPos.current.x) < 0.04 &&
+      Math.abs(rowPos.current.y) < 0.04 &&
+      Math.abs(trailPos.current.x) < 0.04 &&
+      Math.abs(trailPos.current.y) < 0.04;
+    if (settled) {
+      rowPos.current = { x: 0, y: 0 };
+      trailPos.current = { x: 0, y: 0 };
+      target.current = { x: 0, y: 0 };
+      setFrame((n) => n + 1);
+      return;
+    }
+    setFrame((n) => n + 1);
+    frame.current = requestAnimationFrame(loop);
+  };
+
+  const onMouseMove = (event: MouseEvent) => {
+    if (reduce.current) return;
+    target.current.x = Math.max(-10, Math.min(10, target.current.x * 0.7 + event.movementX * 0.28));
+    target.current.y = Math.max(-6, Math.min(6, target.current.y * 0.7 + event.movementY * 0.22));
+    cancelAnimationFrame(frame.current);
+    frame.current = requestAnimationFrame(loop);
+  };
+
+  return {
+    row: { transform: `translate(${rowPos.current.x}px, ${rowPos.current.y}px)` },
+    trail: { transform: `translate(${trailPos.current.x}px, ${trailPos.current.y}px)` },
+    onMouseMove,
+    onMouseLeave: () => {
+      if (reduce.current) return;
+      target.current = { x: 0, y: 0 };
+      cancelAnimationFrame(frame.current);
+      frame.current = requestAnimationFrame(loop);
+    },
+  };
+}
+
+function CursorFollow({
+  className,
+  style,
+  children,
+}: {
+  className: string;
+  style?: CSSProperties;
+  children: (trail: CSSProperties) => ReactNode;
+}) {
+  const follow = useCursorFollow();
+  return (
+    <div className={className} style={{ ...style, ...follow.row }} onMouseMove={follow.onMouseMove} onMouseLeave={follow.onMouseLeave}>
+      {children(follow.trail)}
+    </div>
+  );
+}
 
 function Thumb({ item }: { item: CartItem }) {
   const [broken, setBroken] = useState(false);
@@ -57,24 +131,35 @@ export function CartDrawer({ open, onClose }: { open: boolean; onClose: () => vo
   return (
     <div className="fixed inset-0 z-50 flex justify-end">
       <button type="button" className="absolute inset-0 bg-ink/40" aria-label="Close cart" onClick={onClose} />
-      <aside className="relative flex h-full w-full max-w-md flex-col bg-surface shadow-2xl">
+      <aside className="cart-panel relative flex h-full w-full max-w-md flex-col bg-surface shadow-2xl">
         <div className="flex items-center justify-between px-5 py-4">
           <button type="button" onClick={onClose} className="text-ink" aria-label="Close">
             <X size={20} />
           </button>
           <p className="text-sm font-semibold tracking-[0.18em] text-ink">CART</p>
-          <span className="flex h-7 min-w-7 items-center justify-center rounded-full bg-secondary px-2 text-sm font-semibold text-primary">
-            {items.reduce((sum, item) => sum + item.quantity, 0)}
-          </span>
+          <CursorFollow
+            className="cart-follow flex h-7 min-w-7 items-center justify-center rounded-full bg-secondary px-2 text-sm font-semibold text-primary"
+            style={{ "--i": 0 } as CSSProperties}
+          >
+            {() => items.reduce((sum, item) => sum + item.quantity, 0)}
+          </CursorFollow>
         </div>
 
         <div className="flex-1 space-y-3 overflow-y-auto px-5 pb-4">
           {items.length === 0 && (
             <p className="pt-10 text-center text-sm text-muted">Your cart is empty.</p>
           )}
-          {items.map((item) => (
-            <div key={item.id} className="flex gap-3 rounded-2xl bg-secondary/70 p-3">
-              <Thumb item={item} />
+          {items.map((item, index) => (
+            <CursorFollow
+              key={item.id}
+              className="cart-follow flex gap-3 rounded-2xl bg-secondary/70 p-3"
+              style={{ "--i": index + 1 } as CSSProperties}
+            >
+              {(trail) => (
+            <>
+              <div style={trail}>
+                <Thumb item={item} />
+              </div>
               <div className="min-w-0 flex-1">
                 <p className="line-clamp-2 text-sm font-semibold text-ink">{item.name}</p>
                 <p className="mt-1 text-sm text-ink">{formatRs(item.price)}</p>
@@ -106,7 +191,9 @@ export function CartDrawer({ open, onClose }: { open: boolean; onClose: () => vo
                   </button>
                 </div>
               </div>
-            </div>
+            </>
+              )}
+            </CursorFollow>
           ))}
         </div>
 
@@ -116,21 +203,29 @@ export function CartDrawer({ open, onClose }: { open: boolean; onClose: () => vo
             <span className="text-lg font-bold text-ink">{formatRs(subtotal)}</span>
           </div>
           <p className="mb-4 text-xs text-muted">Shipping is added at checkout.</p>
-          <button
-            type="button"
-            onClick={() => go("/cart")}
-            className="mb-2 w-full rounded-full border border-ink py-3 text-sm font-semibold tracking-[0.12em] text-ink"
-          >
-            VIEW CART
-          </button>
-          <button
-            type="button"
-            onClick={() => go("/checkout")}
-            disabled={items.length === 0}
-            className="w-full rounded-full bg-accent py-3.5 text-sm font-semibold tracking-[0.12em] text-white disabled:opacity-40"
-          >
-            CHECKOUT
-          </button>
+          <CursorFollow className="mb-2 w-full">
+            {() => (
+              <button
+                type="button"
+                onClick={() => go("/cart")}
+                className="w-full rounded-full border border-ink py-3 text-sm font-semibold tracking-[0.12em] text-ink"
+              >
+                VIEW CART
+              </button>
+            )}
+          </CursorFollow>
+          <CursorFollow className="w-full">
+            {() => (
+              <button
+                type="button"
+                onClick={() => go("/checkout")}
+                disabled={items.length === 0}
+                className="w-full rounded-full bg-accent py-3.5 text-sm font-semibold tracking-[0.12em] text-white disabled:opacity-40"
+              >
+                CHECKOUT
+              </button>
+            )}
+          </CursorFollow>
         </div>
       </aside>
     </div>

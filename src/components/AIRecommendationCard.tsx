@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { LoaderCircle } from "lucide-react";
+import { AddToCartButton } from "./AddToCartButton";
 import { useCart } from "../context/CartContext";
 import { useToast } from "../context/ToastContext";
 import { PRODUCTS } from "../data/products";
@@ -38,7 +39,6 @@ export function AIRecommendationCard({
     const params = new URLSearchParams({
       fromAI: "true",
       extras: pick.contents.join("||"),
-      message: rec.explanation,
     });
     navigate(`/customize?${params.toString()}`, { state: { returnTo: hereNow() } });
   };
@@ -52,7 +52,7 @@ export function AIRecommendationCard({
         price: product.price,
         imageUrl: product.imageUrl,
       });
-      toast(`${product.name} has been added to your cart.`);
+      toast("Added to cart");
     } else {
       await addCustomGift({
         name: pick.giftName,
@@ -67,7 +67,7 @@ export function AIRecommendationCard({
           addons: "None",
         },
       });
-      toast(`${pick.giftName} has been added to your cart.`);
+      toast("Added to cart");
     }
     setAdding(false);
     onAddedToCart?.();
@@ -122,14 +122,13 @@ export function AIRecommendationCard({
                 View gift
               </button>
             )}
-            <button
-              type="button"
-              onClick={handleAddToCart}
+            <AddToCartButton
+              onAdd={handleAddToCart}
               disabled={adding}
               className="inline-flex items-center justify-center rounded-full bg-accent px-6 py-3 text-sm font-semibold text-white disabled:opacity-70"
             >
               {adding ? <LoaderCircle size={14} className="animate-spin" /> : "Add to cart"}
-            </button>
+            </AddToCartButton>
             <button
               type="button"
               onClick={handleCustomize}

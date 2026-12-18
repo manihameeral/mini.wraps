@@ -3,6 +3,7 @@ import { ArrowLeft, Heart, ShoppingBag } from "lucide-react";
 import { useCart } from "../context/CartContext";
 import { useWishlist } from "../context/WishlistContext";
 import { useToast } from "../context/ToastContext";
+import { AddToCartButton } from "../components/AddToCartButton";
 import { ProductCard } from "../components/ProductCard";
 import { formatRs } from "../lib/cn";
 
@@ -19,7 +20,7 @@ export default function WishlistPage() {
       price: product.price,
       imageUrl: product.imageUrl,
     });
-    toast(`${product.name} has been added to your cart.`);
+    toast("Added to cart");
   };
 
   const header = (
@@ -57,19 +58,18 @@ export default function WishlistPage() {
       <p className="mb-5 text-sm text-muted">
         {items.length} {items.length === 1 ? "gift" : "gifts"} saved
       </p>
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
+      <div className="stage-focus grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
         {items.map((product) => (
-          <div key={product.id} className="flex flex-col">
+          <div key={product.id} className="stage-card flex flex-col">
             <ProductCard product={product} />
             <div className="mt-2 flex gap-2">
-              <button
-                type="button"
-                onClick={() => handleAddToCart(product)}
+              <AddToCartButton
+                onAdd={() => handleAddToCart(product)}
                 className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-accent py-2 text-[12px] font-bold text-white"
               >
                 <ShoppingBag size={13} />
                 {formatRs(product.price)}
-              </button>
+              </AddToCartButton>
               <button
                 type="button"
                 onClick={() => {

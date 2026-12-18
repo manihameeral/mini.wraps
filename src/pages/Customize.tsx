@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { ArrowLeft, Check, Circle, Gift, ImagePlus, Pencil, Plus, ShoppingBag, Star, Sun, Trash2 } from "lucide-react";
+import { AddToCartButton } from "../components/AddToCartButton";
 import { PrintPhotos } from "../components/PrintPhotos";
 import { useAuth } from "../context/AuthContext";
 import { useCart } from "../context/CartContext";
@@ -298,7 +299,7 @@ export default function CustomizePage() {
   const [ribbon, setRibbon] = useState<string[]>(() => fromParam(params.get("ribbon")));
   const [wrapping, setWrapping] = useState<string[]>(() => fromParam(params.get("wrapping")));
   const [addons, setAddons] = useState<CountedItem[]>([]);
-  const [message, setMessage] = useState(() => params.get("message") || giftNoteOnce());
+  const [message, setMessage] = useState(() => (params.get("fromAI") === "true" ? "" : params.get("message") || giftNoteOnce()));
   const [extras, setExtras] = useState<CustomExtra[]>(() => {
     const listed =
       params
@@ -328,8 +329,8 @@ export default function CustomizePage() {
       name: countLabel(item),
       price: priceOf(CHOCOLATE_OPTIONS, item.name),
     })),
-    ...ribbon.map((name) => ({ group: "Ribbon", name, price: priceOf(RIBBON_OPTIONS, name) })),
     ...wrapping.map((name) => ({ group: "Wrapping", name, price: priceOf(WRAPPING_OPTIONS, name) })),
+    ...ribbon.map((name) => ({ group: "Ribbon", name, price: priceOf(RIBBON_OPTIONS, name) })),
     ...addons.map((item) => ({ group: "Add-Ons", name: countLabel(item), price: ADDON_OPTIONS.find((addon) => addon.label === item.name)?.price ?? 0 })),
   ];
   const hasSelection = lineItems.length > 0;
@@ -486,7 +487,7 @@ export default function CustomizePage() {
       return;
     }
     setDrafts((current) => current.filter((item) => item.id !== draft.id));
-    toast("Your custom gift has been added to cart.");
+    toast("Added to cart");
     navigate("/cart");
   };
 
@@ -705,16 +706,16 @@ export default function CustomizePage() {
         onChange={setFlowers}
       />
       <MultiPicker
-        label="Ribbon"
-        options={RIBBON_OPTIONS}
-        selected={ribbon}
-        onToggle={(v) => setRibbon((prev) => toggleValue(prev, v))}
-      />
-      <MultiPicker
         label="Wrapping"
         options={WRAPPING_OPTIONS}
         selected={wrapping}
         onToggle={(v) => setWrapping((prev) => toggleValue(prev, v))}
+      />
+      <MultiPicker
+        label="Ribbon"
+        options={RIBBON_OPTIONS}
+        selected={ribbon}
+        onToggle={(v) => setRibbon((prev) => toggleValue(prev, v))}
       />
       <CountedPicker
         label="Add-Ons"
@@ -831,9 +832,12 @@ export default function CustomizePage() {
                   {draft.status === "priced" && draft.price && (
                     <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
                       <p className="font-display text-2xl font-semibold text-ink">{formatRs(draft.price)}</p>
-                      <button type="button" onClick={() => void addPricedDraft(draft)} className="rounded-full bg-accent px-5 py-2.5 text-sm font-semibold text-white">
+                      <AddToCartButton
+                        onAdd={() => addPricedDraft(draft)}
+                        className="rounded-full bg-accent px-5 py-2.5 text-sm font-semibold text-white"
+                      >
                         Add to cart
-                      </button>
+                      </AddToCartButton>
                     </div>
                   )}
                 </li>

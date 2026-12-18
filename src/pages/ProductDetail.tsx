@@ -17,11 +17,12 @@ import {
   type Product,
 } from "../data/products";
 import { useCatalog } from "../lib/catalog";
-import { readReturnTo } from "../lib/returnTo";
+import { hereNow, readReturnTo } from "../lib/returnTo";
 import { useCart } from "../context/CartContext";
 import { useWishlist } from "../context/WishlistContext";
 import { useToast } from "../context/ToastContext";
-import { formatRs } from "../lib/cn";
+import { cn, formatRs } from "../lib/cn";
+import { AddToCartButton } from "../components/AddToCartButton";
 import { ProductContents } from "../components/ProductContents";
 import { ProductCard } from "../components/ProductCard";
 import { ProductFeedback } from "../components/ProductFeedback";
@@ -85,6 +86,8 @@ export default function ProductDetailPage() {
 
   // quantity goes back to 1 when you open a different product
   const [qty, setQty] = useState(1);
+  const [wishPulse, setWishPulse] = useState(0);
+  const [wishAdded, setWishAdded] = useState(false);
   const [qtyFor, setQtyFor] = useState(id);
   if (qtyFor !== id) {
     setQtyFor(id);
@@ -132,15 +135,13 @@ export default function ProductDetailPage() {
       },
       qty,
     );
-    toast(
-      qty > 1
-        ? `${qty} × ${product.name} added to your cart.`
-        : `${product.name} has been added to your cart.`,
-    );
+    toast("Added to cart");
   };
 
   const handleWishlist = () => {
     const nowSaved = toggle(product.id);
+    setWishAdded(nowSaved);
+    setWishPulse((n) => n + 1);
     toast(
       nowSaved
         ? `${product.name} has been added to your wishlist.`
@@ -164,8 +165,12 @@ export default function ProductDetailPage() {
       className="group inline-flex items-center gap-2 text-sm font-medium text-ink/70 transition hover:text-accent"
     >
       <Heart
+        key={wishPulse}
         size={18}
-        className={`transition ${saved ? "fill-current text-accent" : "group-hover:scale-110"}`}
+        className={cn(
+          saved ? "fill-current text-accent" : "group-hover:scale-110",
+          wishPulse > 0 && (wishAdded ? "wish-burst" : "wish-out"),
+        )}
       />
       {saved ? "Saved to wishlist" : "Add to wishlist"}
     </button>
@@ -236,15 +241,15 @@ export default function ProductDetailPage() {
 
           {/* buy area */}
           <div className="grid grid-cols-1 gap-3 min-[420px]:grid-cols-2">
-            <button
-              type="button"
-              onClick={handleAdd}
-              className="flex h-12 items-center justify-center gap-2 rounded-full bg-accent px-3 text-sm font-medium tracking-wide text-white shadow-[0_8px_20px_rgba(225,90,58,0.28)] transition hover:-translate-y-0.5 hover:brightness-110 active:translate-y-0"
+            <AddToCartButton
+              onAdd={handleAdd}
+              className="flex h-12 items-center justify-center gap-2 rounded-full bg-accent px-3 text-sm font-medium tracking-wide text-white shadow-[0_8px_20px_rgba(225,90,58,0.28)] hover:brightness-110"
             >
-              <ShoppingBag size={16} className="shrink-0" /> Add to Cart
-            </button>
+              <ShoppingBag size={16} className="shrink-0" /> Add to cart
+            </AddToCartButton>
             <Link
               to="/customize"
+              state={{ returnTo: hereNow() }}
               className="flex h-12 items-center justify-center gap-2 rounded-full border border-primary/40 px-3 text-sm font-medium tracking-wide text-primary transition hover:-translate-y-0.5 hover:border-primary hover:bg-primary/5 active:translate-y-0"
             >
               <Pencil size={16} className="shrink-0" /> Customize yourself
@@ -286,7 +291,7 @@ export default function ProductDetailPage() {
       {related.length > 0 && (
         <section className="mt-14 border-t border-border pt-10">
           <h2 className="mb-5 font-display text-2xl font-bold text-ink">You may also like</h2>
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <div className="stage-focus grid grid-cols-2 gap-3 sm:grid-cols-4">
             {related.map((item) => (
               <ProductCard key={item.id} product={item} fromCategory={item.category} />
             ))}

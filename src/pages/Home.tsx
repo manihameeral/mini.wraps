@@ -308,7 +308,7 @@ function handleScroll() {
   >
     {TABS.map((t) => (
       <div key={t} className="w-full shrink-0 snap-center">
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <div className="stage-focus grid grid-cols-2 gap-3 lg:grid-cols-4">
           {(TAB_PRODUCTS[t] ?? [])
   .filter(
     (product): product is NonNullable<typeof product> =>

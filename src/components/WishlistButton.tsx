@@ -1,4 +1,4 @@
-import { type MouseEvent } from "react";
+import { useState, type MouseEvent } from "react";
 import { Heart } from "lucide-react";
 import { useWishlist } from "../context/WishlistContext";
 import { useToast } from "../context/ToastContext";
@@ -16,11 +16,15 @@ export function WishlistButton({
   const { has, toggle } = useWishlist();
   const { toast } = useToast();
   const saved = has(productId);
+  const [pulse, setPulse] = useState(0);
+  const [added, setAdded] = useState(false);
 
   const handleClick = (e: MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
     const nowSaved = toggle(productId);
+    setAdded(nowSaved);
+    setPulse((n) => n + 1);
     toast(
       nowSaved
         ? `${productName} has been added to your wishlist.`
@@ -39,7 +43,11 @@ export function WishlistButton({
       aria-label={saved ? "Remove from wishlist" : "Add to wishlist"}
       title={saved ? "Remove from wishlist" : "Add to wishlist"}
     >
-      <Heart size={16} className={saved ? "fill-primary text-primary" : ""} />
+      <Heart
+        key={pulse}
+        size={16}
+        className={cn(saved ? "fill-primary text-primary" : "", pulse > 0 && (added ? "wish-burst" : "wish-out"))}
+      />
     </button>
   );
 }
