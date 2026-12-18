@@ -745,7 +745,7 @@ export default function AdminPage() {
             )}
             <ul className="mt-4 divide-y divide-border">
               {shown.map((product) => (
-                <li key={product.id} className="flex items-center gap-3 py-4">
+                <li key={product.id} className="flex items-start gap-3 py-4">
                   {product.imageUrl ? (
                     <img src={product.imageUrl} alt="" className="h-14 w-14 shrink-0 rounded-xl object-cover" />
                   ) : (
@@ -756,6 +756,37 @@ export default function AdminPage() {
                     <span className="block text-sm text-muted">
                       {product.category} · {formatRs(product.price)} · {product.stock ?? 0} in stock
                       {product.archived ? " · Archived" : ""}
+                    </span>
+                    <span className="mt-2 flex flex-wrap gap-x-3 gap-y-1">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setFormError("");
+                          setPendingDelete("");
+                          setDraft({
+                            id: product.id,
+                            name: product.name,
+                            category: product.category,
+                            price: String(product.price),
+                            stock: String(product.stock ?? 0),
+                            description: product.description,
+                            inside: contentsOf(product),
+                          });
+                        }}
+                        className="text-sm font-semibold text-primary"
+                      >
+                        Edit
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void archiveGift(product.id, !product.archived)}
+                        className="text-sm font-semibold text-primary"
+                      >
+                        {product.archived ? "Restore" : "Archive"}
+                      </button>
+                      <button type="button" onClick={() => setPendingDelete(product.id)} className="text-sm font-semibold text-accent">
+                        Delete
+                      </button>
                     </span>
                     {pendingDelete === product.id && (
                       <span className="mt-2 flex items-center gap-3 text-sm">
@@ -769,35 +800,6 @@ export default function AdminPage() {
                       </span>
                     )}
                   </span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setFormError("");
-                      setPendingDelete("");
-                      setDraft({
-                        id: product.id,
-                        name: product.name,
-                        category: product.category,
-                        price: String(product.price),
-                        stock: String(product.stock ?? 0),
-                        description: product.description,
-                        inside: contentsOf(product),
-                      });
-                    }}
-                    className="text-sm font-semibold text-primary"
-                  >
-                    Edit
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => void archiveGift(product.id, !product.archived)}
-                    className="text-sm font-semibold text-primary"
-                  >
-                    {product.archived ? "Restore" : "Archive"}
-                  </button>
-                  <button type="button" onClick={() => setPendingDelete(product.id)} className="text-sm font-semibold text-accent">
-                    Delete
-                  </button>
                 </li>
               ))}
             </ul>

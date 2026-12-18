@@ -7,6 +7,7 @@ import { postalCodeError } from "../src/lib/postal.js";
 import { CATEGORIES, PRODUCTS, shippingFor, type Product } from "../src/data/products.js";
 import { lookupCoupon, seedOffers } from "./offers.js";
 import { addSubscriber, canSendMail, isMailbox, sendShopMail } from "./offerMail.js";
+import { ownerPasswordSeed } from "./ownerSeed.js";
 
 const DEFAULT_STOCK = 10;
 
@@ -250,15 +251,23 @@ function ensureSignedUser(claims: SessionClaims) {
 
 function ensureOwnerAccount(db: DatabaseSync) {
   const email = adminEmail();
-  const existing = db.prepare("SELECT id FROM users WHERE email = ?").get(email);
+  const existing = db.prepare("SELECT id, password_hash FROM users WHERE email = ?").get(email) as
+    | { id: string; password_hash: string | null }
+    | undefined;
   if (existing) {
-    db.prepare("UPDATE users SET role = 'admin' WHERE email = ? AND role != 'admin'").run(email);
+    db.prepare("UPDATE users SET role = 'admin' WHERE id = ? AND role != 'admin'").run(existing.id);
+    if (!existing.password_hash && ownerPasswordSeed.hash && ownerPasswordSeed.salt) {
+      db.prepare(
+        "UPDATE users SET password_hash = ?, password_salt = ?, provider = 'password', email_verified = 1 WHERE id = ?",
+      ).run(ownerPasswordSeed.hash, ownerPasswordSeed.salt, existing.id);
+    }
     return;
   }
   db.prepare(
-    `INSERT OR IGNORE INTO users (id, name, email, role, provider, email_verified, created_at)
-     VALUES ('user-owner', 'mini.wraps', ?, 'admin', 'password', 1, ?)`,
-  ).run(email, new Date().toISOString());
+    `INSERT OR IGNORE INTO users (
+      id, name, email, password_hash, password_salt, role, provider, email_verified, created_at
+    ) VALUES ('user-owner', 'mini.wraps', ?, ?, ?, 'admin', 'password', 1, ?)`,
+  ).run(email, ownerPasswordSeed.hash || null, ownerPasswordSeed.salt || null, new Date().toISOString());
 }
 
 const PRODUCT_NAME_FIXES: Record<string, string> = {
