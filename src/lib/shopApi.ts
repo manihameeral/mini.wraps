@@ -21,7 +21,10 @@ export async function shopFetch(
 ): Promise<ShopResult | null> {
   const headers: Record<string, string> = {};
   const token = authToken();
-  if (token) headers.Authorization = `Bearer ${token}`;
+  if (token) {
+    headers.Authorization = `Bearer ${token}`;
+    headers["X-Mini-Token"] = token;
+  }
   const method = body ? "POST" : "GET";
   if (body) headers["Content-Type"] = "application/json";
   const params = new URLSearchParams({ action });
@@ -32,6 +35,7 @@ export async function shopFetch(
     const response = await fetch(`/api/shop?${params.toString()}`, {
       method,
       headers,
+      cache: "no-store",
       body: body ? JSON.stringify({ action, ...body }) : undefined,
     });
     const data = (await response.json().catch(() => ({}))) as Record<string, unknown>;

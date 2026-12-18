@@ -26,14 +26,17 @@ export function shopPlugin(): Plugin {
         if (path !== "/api/shop") return next();
         try {
           const body = req.method === "POST" ? await readBody(req) : undefined;
+          const extra = req.headers["x-mini-token"];
+          const custom = Array.isArray(extra) ? extra[0] : extra;
           const result = await handleShop({
             method: req.method,
             url: req.url,
-            authorization: req.headers.authorization,
+            authorization: req.headers.authorization || (custom ? `Bearer ${custom}` : undefined),
             body,
           });
           res.statusCode = result.status;
           res.setHeader("Content-Type", "application/json");
+          res.setHeader("Cache-Control", "private, no-store");
           res.end(JSON.stringify(result.body));
         } catch (error) {
           res.statusCode = 500;

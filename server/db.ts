@@ -1,4 +1,4 @@
-import { randomBytes, randomInt, scryptSync, timingSafeEqual } from "node:crypto";
+import { createHmac, randomBytes, randomInt, scryptSync, timingSafeEqual } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -190,7 +190,75 @@ function openDatabase() {
   }
   repairProductNames(db);
   seedOffers(db);
+  ensureOwnerAccount(db);
   return db;
+}
+
+function sessionSecret() {
+  return process.env.AUTH_SECRET || process.env.RESEND_API_KEY || process.env.GEMINI_API_KEY || "";
+}
+
+type SessionClaims = { id: string; email: string; name: string; role: Role; exp: number };
+
+function signSession(user: PublicUser) {
+  const secret = sessionSecret();
+  if (!secret) return "";
+  const body = Buffer.from(
+    JSON.stringify({
+      id: user.id,
+      email: user.email,
+      name: user.name,
+      role: user.role,
+      exp: Date.now() + 30 * 24 * 60 * 60 * 1000,
+    } satisfies SessionClaims),
+  ).toString("base64url");
+  const sig = createHmac("sha256", secret).update(body).digest("base64url");
+  return `mw1.${body}.${sig}`;
+}
+
+function readSessionClaims(token: string): SessionClaims | null {
+  const secret = sessionSecret();
+  if (!secret || !token.startsWith("mw1.")) return null;
+  const [, body, sig] = token.split(".");
+  if (!body || !sig) return null;
+  const expected = createHmac("sha256", secret).update(body).digest("base64url");
+  const actual = Buffer.from(sig);
+  const wanted = Buffer.from(expected);
+  if (actual.length !== wanted.length || !timingSafeEqual(actual, wanted)) return null;
+  try {
+    const parsed = JSON.parse(Buffer.from(body, "base64url").toString()) as Partial<SessionClaims>;
+    if (!parsed.id || !parsed.email || !parsed.name || typeof parsed.exp !== "number" || parsed.exp < Date.now()) return null;
+    const email = parsed.email.trim().toLowerCase();
+    const role: Role = email === adminEmail() ? "admin" : "customer";
+    return { id: parsed.id, email, name: parsed.name, role, exp: parsed.exp };
+  } catch {
+    return null;
+  }
+}
+
+function ensureSignedUser(claims: SessionClaims) {
+  if (findUserByEmail(claims.email)) return;
+  const taken = getDb().prepare("SELECT id FROM users WHERE id = ?").get(claims.id);
+  if (taken) return;
+  getDb()
+    .prepare(
+      `INSERT INTO users (id, name, email, role, provider, email_verified, created_at)
+       VALUES (?, ?, ?, ?, 'password', 1, ?)`,
+    )
+    .run(claims.id, claims.name, claims.email, claims.role, new Date().toISOString());
+}
+
+function ensureOwnerAccount(db: DatabaseSync) {
+  const email = adminEmail();
+  const existing = db.prepare("SELECT id FROM users WHERE email = ?").get(email);
+  if (existing) {
+    db.prepare("UPDATE users SET role = 'admin' WHERE email = ? AND role != 'admin'").run(email);
+    return;
+  }
+  db.prepare(
+    `INSERT OR IGNORE INTO users (id, name, email, role, provider, email_verified, created_at)
+     VALUES ('user-owner', 'mini.wraps', ?, 'admin', 'password', 1, ?)`,
+  ).run(email, new Date().toISOString());
 }
 
 const PRODUCT_NAME_FIXES: Record<string, string> = {
@@ -327,6 +395,9 @@ export async function loginAccount(
   const normalized = isMailbox(email);
   if (!normalized) return { error: "Use the real email address on your account." };
   const user = findUserByEmail(normalized);
+  if (normalized === adminEmail() && !user?.password_hash) {
+    return { error: "Set a shop password for the live server." };
+  }
   if (user && !user.password_hash) return { error: "This account uses Google. Continue with Google." };
   if (!user?.password_hash || !user.password_salt || !passwordMatches(password, user.password_salt, user.password_hash)) {
     return { error: "Invalid email or password." };
@@ -462,7 +533,9 @@ export function signedInEmails() {
 }
 
 function openSession(userId: string) {
-  const token = randomBytes(32).toString("hex");
+  const row = getDb().prepare("SELECT * FROM users WHERE id = ?").get(userId) as UserRow | undefined;
+  const signed = row ? signSession(publicUser(row)) : "";
+  const token = signed || randomBytes(32).toString("hex");
   getDb()
     .prepare("INSERT INTO sessions (token, user_id, created_at) VALUES (?, ?, ?)")
     .run(token, userId, new Date().toISOString());
@@ -470,14 +543,7 @@ function openSession(userId: string) {
 }
 
 export function userForToken(token: string): PublicUser | null {
-  if (!token) return null;
-  const row = getDb()
-    .prepare(
-      `SELECT users.* FROM sessions
-       JOIN users ON users.id = sessions.user_id
-       WHERE sessions.token = ?`,
-    )
-    .get(token) as UserRow | undefined;
+  const row = userRowForToken(token);
   return row ? publicUser(row) : null;
 }
 
@@ -513,6 +579,11 @@ export function changeAvatar(token: string, uri: string): { user: PublicUser } |
 
 function userRowForToken(token: string) {
   if (!token) return undefined;
+  const claims = readSessionClaims(token);
+  if (claims) {
+    ensureSignedUser(claims);
+    return findUserByEmail(claims.email);
+  }
   return getDb()
     .prepare(
       `SELECT users.* FROM sessions

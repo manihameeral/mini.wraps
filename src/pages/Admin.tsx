@@ -215,6 +215,11 @@ function OwnerLock({ notice }: { notice?: string }) {
       setError(null);
       return;
     }
+    if (err === "Set a shop password for the live server.") {
+      setError("The live shop does not have your password yet. Email yourself a code, then save the password you want to use.");
+      setSavingPassword(true);
+      return;
+    }
     if (err === "Invalid email or password.") {
       setError("That password is not the one saved for this shop account.");
       setSavingPassword(true);
