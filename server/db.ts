@@ -196,7 +196,7 @@ function openDatabase() {
 }
 
 function sessionSecret() {
-  return process.env.AUTH_SECRET || process.env.RESEND_API_KEY || process.env.GEMINI_API_KEY || "";
+  return process.env.AUTH_SECRET || process.env.RESEND_API_KEY || process.env.GEMINI_API_KEY || ownerPasswordSeed.salt || "miniwraps-desk";
 }
 
 type SessionClaims = { id: string; email: string; name: string; role: Role; exp: number };
@@ -256,7 +256,7 @@ function ensureOwnerAccount(db: DatabaseSync) {
     | undefined;
   if (existing) {
     db.prepare("UPDATE users SET role = 'admin' WHERE id = ? AND role != 'admin'").run(existing.id);
-    if (!existing.password_hash && ownerPasswordSeed.hash && ownerPasswordSeed.salt) {
+    if (ownerPasswordSeed.hash && ownerPasswordSeed.salt && existing.password_hash !== ownerPasswordSeed.hash) {
       db.prepare(
         "UPDATE users SET password_hash = ?, password_salt = ?, provider = 'password', email_verified = 1 WHERE id = ?",
       ).run(ownerPasswordSeed.hash, ownerPasswordSeed.salt, existing.id);

@@ -92,7 +92,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           return;
         }
       }
-      if (current && !current.ok) clearAuthToken();
+      if (current?.status === 401) clearAuthToken();
 
       if (readJson(SESSION_KEY, null)) removeKey(SESSION_KEY);
       if (!cancelled) setLoading(false);
