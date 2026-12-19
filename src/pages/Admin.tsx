@@ -8,7 +8,8 @@ import { shopFetch } from "../lib/shopApi";
 import { formatRs } from "../lib/cn";
 import { postalCodeError } from "../lib/postal";
 import { OffersDesk } from "./AdminOffers";
-import { AuthError, AuthField, AuthPassword, AuthSubmit } from "../components/AuthScreen";
+import { AuthDivider, AuthError, AuthField, AuthPassword, AuthSubmit } from "../components/AuthScreen";
+import { GoogleAuthButton } from "../components/GoogleAuthButton";
 
 const OWNER_EMAIL = "manihameeral@gmail.com";
 
@@ -184,7 +185,7 @@ function paymentLabel(method: string) {
 }
 
 function OwnerLock({ notice }: { notice?: string }) {
-  const { login, confirmEmail, sendOwnerPasswordCode, saveOwnerPassword } = useAuth();
+  const { user, login, confirmEmail, sendOwnerPasswordCode, saveOwnerPassword } = useAuth();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [code, setCode] = useState("");
@@ -194,6 +195,12 @@ function OwnerLock({ notice }: { notice?: string }) {
     notice && notice !== "Not logged in." ? notice : null,
   );
   const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (user && user.role !== "admin") {
+      setError("Only the shop owner can open this desk.");
+    }
+  }, [user]);
 
   const onSubmit = async (event: FormEvent) => {
     event.preventDefault();
@@ -324,6 +331,8 @@ function OwnerLock({ notice }: { notice?: string }) {
             autoComplete="current-password"
           />
           <AuthSubmit disabled={busy}>{busy ? "Checking…" : "Open the desk"}</AuthSubmit>
+          <AuthDivider />
+          <GoogleAuthButton onError={setError} disabled={busy} />
           {savingPassword && (
             <button
               type="button"
